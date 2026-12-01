@@ -85,6 +85,14 @@ CENSUS="$SELF_DIR/lib/a2ml-census.js"
 usage() { sed -n '/^# Usage:/,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//' >&2; exit 64; }
 die() { printf 'fix-a2ml-via-kyx: %s\n' "$1" >&2; exit "${2:-2}"; }
 
+# Redact common secret-bearing fragments before including tool output in reports.
+redact_lines() {
+  sed -E \
+    -e 's/([Pp]assword|[Pp]ass|[Ss]ecret|[Tt]oken|[Aa]pi[-_ ]?[Kk]ey|[Aa]uthorization|[Bb]earer)[[:space:]]*[:=][[:space:]]*[^[:space:]]+/\1=[REDACTED]/g' \
+    -e 's/(-----BEGIN [A-Z ]*PRIVATE KEY-----).*/\1 [REDACTED]/g' \
+    -e 's/(gh[pousr]_[A-Za-z0-9_]+)/[REDACTED_GITHUB_TOKEN]/g'
+}
+
 # The tracked .a2ml files, NUL-delimited end to end (a name with a newline in
 # it stays one name, and is refused below), sorted, case-insensitive suffix.
 a2ml_files() {
@@ -452,9 +460,9 @@ for src in "${eco_sources[@]}"; do
   # The work directory is random per run; a reason that names it would give
   # the same refusal a new fingerprint every time, and a duplicate P1 issue.
   scrub "$WORK/kyx.err"
-  mapfile -t kyx_err < "$WORK/kyx.err"
+  mapfile -t kyx_err < <(redact_lines < "$WORK/kyx.err")
   if [[ "$rc" -eq 1 ]]; then
-    mapfile -t why < <(grep '^kyx: refused: ' "$WORK/kyx.err" | sed 's/^kyx: refused: /kyX refused: /')
+    mapfile -t why < <(grep '^kyx: refused: ' "$WORK/kyx.err" | sed 's/^kyx: refused: /kyX refused: /' | redact_lines)
     [[ "${#why[@]}" -gt 0 ]] || why=("kyX refused it (exit 1) without a reason line: ${kyx_err[*]:-}")
     refuse "$src" ECOSYSTEM "$spec" "${why[@]}"
     continue
@@ -462,14 +470,14 @@ for src in "${eco_sources[@]}"; do
     refuse "$src" ECOSYSTEM "$spec" "kyX failed (exit $rc), so nothing is known about the conversion: ${kyx_err[*]:-no output}"
     continue
   fi
-  mapfile -t drops < <(grep '^kyx: dropped' "$WORK/kyx.err" || true)
+  mapfile -t drops < <(grep '^kyx: dropped' "$WORK/kyx.err" | redact_lines || true)
   if [[ "${#drops[@]}" -gt 0 && "$ACCEPT_DROPS" != 1 ]]; then
     refuse "$src" ECOSYSTEM "$spec" "not lossless: kyX dropped content the deed does not carry (spec §4); A2ML_ACCEPT_SPEC_DROPS is off:" "${drops[@]}"
     continue
   fi
   if ! bun "$DEED_LINT" --ecosystem --root "$REPO" "$out" > "$WORK/lint.out" 2>&1; then
     scrub "$WORK/lint.out"
-    mapfile -t lint < "$WORK/lint.out"
+    mapfile -t lint < <(redact_lines < "$WORK/lint.out")
     refuse "$src" ECOSYSTEM "$spec" "kyX's output does not pass standards deed_lint --ecosystem --root (canon grammar):" "${lint[@]}"
     continue
   fi
@@ -481,7 +489,7 @@ for src in "${eco_sources[@]}"; do
     fi
   done
   if ! bun "$DEED_LINT" --ast-json "$out" > "$WORK/ast.json" 2> "$WORK/ast.err"; then
-    refuse "$src" ECOSYSTEM "$spec" "deed_lint --ast-json could not read kyX's output: $(scrub "$WORK/ast.err"; head -c 400 "$WORK/ast.err")"
+    refuse "$src" ECOSYSTEM "$spec" "deed_lint --ast-json could not read kyX's output: $(scrub "$WORK/ast.err"; redact_lines < "$WORK/ast.err" | head -c 400)"
     continue
   fi
   crc=0
