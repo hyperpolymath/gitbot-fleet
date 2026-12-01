@@ -130,9 +130,9 @@ mkrepo() { # name -> path of a fresh repo with chora + sources
   printf '%s\n' "$r"
 }
 run() { # repo [report directory to reuse] -> sets RC, REPORT
-  local repo="$1"
+  local repo="$1" reuse="${2:-}"
   REPORT="$TMP/report-$RANDOM"
-  if [[ $# -eq 2 ]]; then REPORT="$2"; fi
+  if [[ -n "$reuse" ]]; then REPORT="$reuse"; fi
   mkdir -p "$REPORT"; RC=0
   A2ML_REPORT_DIR="$REPORT" bash "$FIX" "$repo" > "$TMP/out" 2> "$TMP/err" || RC=$?
 }
