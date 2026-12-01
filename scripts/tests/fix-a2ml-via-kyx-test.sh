@@ -92,6 +92,11 @@ if (a[0] !== "a2ml" || a[1] !== "ecosystem" || !a.includes("--chora") || !a.incl
   process.stderr.write("kyx: usage\n"); process.exit(2);
 }
 if (mode === "refuse") { process.stderr.write("kyx: refused: line 3: [extra] is not in §3\nkyx: 1 reason(s); nothing written\n"); process.exit(1); }
+if (mode === "diagnostics") {
+  console.error("kyx: refused: line 3: password=synthetic-password");
+  console.error("kyx: refused: line 4: opaque-fixture-value");
+  process.exit(1);
+}
 if (mode === "crash") { process.stderr.write("kyx: cannot read source\n"); process.exit(2); }
 if (mode === "no-output") process.exit(0);
 if (mode === "empty-output") { writeFileSync(out, ""); process.exit(0); }
@@ -124,9 +129,11 @@ mkrepo() { # name -> path of a fresh repo with chora + sources
   git -C "$r" add -A; git -C "$r" commit -qm init
   printf '%s\n' "$r"
 }
-run() { # repo -> sets RC, REPORT
+run() { # repo [report directory to reuse] -> sets RC, REPORT
   local repo="$1"
-  REPORT="$TMP/report-$RANDOM"; mkdir -p "$REPORT"; RC=0
+  REPORT="$TMP/report-$RANDOM"
+  if [[ $# -eq 2 ]]; then REPORT="$2"; fi
+  mkdir -p "$REPORT"; RC=0
   A2ML_REPORT_DIR="$REPORT" bash "$FIX" "$repo" > "$TMP/out" 2> "$TMP/err" || RC=$?
 }
 staged() { # repo
@@ -185,6 +192,12 @@ check "RetiredA2ML category and recipe both resolve to the fixer" \
 r=$(mkrepo check)
 check "--check counts tracked .a2ml" 3 "$(bash "$FIX" --check "$r")"
 check "the outcome predicate is declared" 1 "$(grep -cx '# outcome-predicate: --check' "$FIX")"
+mkdir "$r/nested"
+touch "$r/nested/legacy file.A2ML" "$r/nested/untracked.a2ml" "$r/nested/legacy.a2ml.bak"
+git -C "$r" add -- "nested/legacy file.A2ML" nested/legacy.a2ml.bak
+git -C "$r" commit -qm 'add discovery fixtures'
+check "--check from a subdirectory counts the whole repo and only tracked A2ML suffixes" \
+  4 "$(bash "$FIX" --check "$r/nested")"
 
 # --- a clean conversion, plus refusals for what kyX cannot do ----------------
 r=$(mkrepo ok); STUB_KYX=ok run "$r"
@@ -204,10 +217,10 @@ check "a P1 issue body is written, fingerprinted" 1 "$(grep -c '^<!-- a2ml-kyx:f
 check "the issue says never hand-convert" 1 "$(grep -c 'Do not hand-convert them' "$REPORT/a2ml-p1-issue.md")"
 fp1=$(head -1 "$REPORT/a2ml-p1-issue.md")
 git -C "$r" commit -qm convert
-STUB_KYX=ok run "$r"
+STUB_KYX=ok run "$r" "$REPORT"
 check "idempotent: a second run converts nothing more and refuses the same -> exit 2" 2 "$RC"
 check "idempotent: same fingerprint, so no second issue" "$fp1" "$(head -1 "$REPORT/a2ml-p1-issue.md")"
-check "idempotent: no PR body when nothing converted" 0 "$([[ -e "$REPORT/a2ml-pr.md" ]] && echo 1 || echo 0)"
+check "reusing the report directory removes the stale PR body" 0 "$([[ -e "$REPORT/a2ml-pr.md" ]] && echo 1 || echo 0)"
 
 # --- every gate refuses and leaves the tree untouched ------------------------
 for mode in refuse drop lossy badgrammar crash no-output empty-output; do
@@ -226,6 +239,17 @@ for mode in refuse drop lossy badgrammar crash no-output empty-output; do
   esac
   if [[ "$reason" == *"$want"* ]]; then ok "$mode: the reason names the gate"; else no "$mode: reason ${reason@Q} lacks ${want@Q}"; fi
 done
+
+r=$(mkrepo refusal-diagnostics); STUB_KYX=diagnostics run "$r"
+check "diagnostic refusal exits 2 and leaves the tree untouched" "2 " "$RC $(git -C "$r" status --porcelain)"
+check "local JSON preserves both reasons and redacts the labeled password" \
+  '["kyX refused: line 3: password=[REDACTED]","kyX refused: line 4: opaque-fixture-value"]' \
+  "$(jq -c '.refused[] | select(.family == "ECOSYSTEM") | .reasons' "$REPORT/a2ml-report.json")"
+check "issue body identifies the refused file and gives its reason count" 1 \
+  "$(awk '/^- .*\/ECOSYSTEM\.a2ml/ { if (getline && /reason count: 2/) n++ } END { print n+0 }' "$REPORT/a2ml-p1-issue.md")"
+check "issue body and stderr omit even unlabeled diagnostic values" 0 \
+  "$(awk '/synthetic-password|opaque-fixture-value/ { n++ } END { print n+0 }' "$REPORT/a2ml-p1-issue.md" "$TMP/err")"
+
 # Grammar validation succeeds with the real linter; fail only AST extraction.
 cat > "$TMP/ast-fails.js" <<'JS'
 const args = process.argv.slice(2);

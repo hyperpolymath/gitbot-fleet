@@ -47,6 +47,9 @@ const lexCases = [
   ['basic escapes decode', String.raw`a = "\b\t\n\f\r\"\\"`, ['\b\t\n\f\r"\\']],
   ['Unicode scalar boundaries decode', String.raw`a = "\u0000\uD7FF\uE000\U0010FFFF"`, ['\0\uD7FF\uE000\u{10FFFF}']],
   ['continuations trim blank lines and indentation', 'a = """\none \\\n \t\n  two"""', ['one two']],
+  ['multiline continuation permits padding after the backslash', 'a = """one\\ \t\r\n  two"""', ['onetwo']],
+  ['array comments and literal keys do not contribute values',
+    "a = [ # ignored\n  {'key=with#punctuation' = 'kept#literally'},\n  0 # ignored\n]\n", ['kept#literally', '0']],
 ];
 for (const [name, source, expected] of lexCases) test(name, () => assert.deepEqual(a2mlValues(source), expected));
 
@@ -117,6 +120,7 @@ try {
     ['missing table comma', 'a = {b = "x" c = "y"}', /expected , or }/],
     ['trailing content', 'a = "x" junk', /trailing content/],
     ['line number after CRLF', '# comment\r\na = "oops\r\n', /A2ML line 2/],
+    ['line number after a multiline continuation', 'a = """first\\ \t\r\n  second"""\r\nb =\r\n', /A2ML line 3: expected a value/],
   ];
   for (const [name, text, error] of invalid) test(`CLI rejects ${name}`, () => {
     writeFileSync(source, text); const r = cli('check', source, deed);
