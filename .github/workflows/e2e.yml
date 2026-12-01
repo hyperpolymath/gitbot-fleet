@@ -76,6 +76,8 @@ jobs:
         run: printf 'PINNED_SOURCE_CACHE=%s/fleet-pinned-sources\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
       - name: Test pinned-source failure modes
         run: bash scripts/tests/pinned-reusable-sources-test.sh
+      - name: Test the post-pin-bump hook
+        run: bash scripts/tests/post-pin-bump-test.sh
       - name: Authenticate pinned reusable sources
         run: bash scripts/audit-pinned-reusable-sources.sh --fetch-sources
       - name: Verify live scanner caller and negative controls
@@ -153,3 +155,15 @@ jobs:
             echo "::error::Regenerated source audit exited $rc: $detail"
             exit "$rc"
           fi
+  departures-ledger:
+    name: Departures ledger
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Validate the departures ledger
+        run: bash scripts/departures.sh validate
+      - name: Check no departure has resolved (a resolved row must be pruned)
+        run: bash scripts/departures.sh check
