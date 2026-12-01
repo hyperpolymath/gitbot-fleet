@@ -124,17 +124,9 @@ fn run(mut cmd: Command, tmp: &Path, tag: &str, clock: &Clock) -> Result<Vec<u8>
     if status.success() {
         std::fs::read(&out_p).map_err(|e| format!("{tag}: {e}"))
     } else {
-        let stderr = std::fs::read_to_string(&err_p).unwrap_or_default();
-        let tail: String = stderr
-            .lines()
-            .rev()
-            .take(3)
-            .collect::<Vec<_>>()
-            .into_iter()
-            .rev()
-            .collect::<Vec<_>>()
-            .join(" | ");
-        Err(format!("{tag}: exited with {status}: {tail}"))
+        // Keep stderr on disk for local/debug inspection, but do not surface it
+        // in user-facing error strings to avoid leaking sensitive diagnostics.
+        Err(format!("{tag}: exited with {status}"))
     }
 }
 
