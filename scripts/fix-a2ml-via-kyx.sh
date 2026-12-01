@@ -488,7 +488,7 @@ for src in "${eco_sources[@]}"; do
   census_json="$(bun "$CENSUS" check "$REPO/$src" "$WORK/ast.json" 2> "$WORK/census.err")" || crc=$?
   if [[ "$crc" -ne 0 ]]; then
     if [[ "$crc" -eq 1 ]]; then
-      mapfile -t lost < <(jq -r '.short[] | "value \(.value | tojson) occurs \(.source) time(s) in the source, \(.deed) in the deed"' <<< "$census_json")
+      mapfile -t lost < <(jq -r '.short[] | "a value occurs \(.source) time(s) in the source, \(.deed) in the deed"' <<< "$census_json")
       refuse "$src" ECOSYSTEM "$spec" "not lossless: the value census found source values the deed carries fewer times than the source:" "${lost[@]}"
     else
       refuse "$src" ECOSYSTEM "$spec" "the value census could not read the source, so losslessness is unproven: $(scrub "$WORK/census.err"; head -c 400 "$WORK/census.err")"
