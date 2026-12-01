@@ -731,7 +731,7 @@
     },
     {
       "repository": "hyperpolymath/hypatia",
-      "commit": "f2c0604880f615bec5edda7aaefc8feac3d04cc5",
+      "commit": "d158aed87f76b93e4f291e995bef9f26559c7fb2",
       "path": ".github/workflows/credential-read-check.yml",
       "blob": "15c597ea720a5affb861dab058084f7245ee4cbd",
       "content_sha256": "645e8ac8ff118c33f2dc941ec46f1abac895f7836339736841c269e4b9dc084d",

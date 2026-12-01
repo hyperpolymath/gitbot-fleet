@@ -84,5 +84,5 @@ hyperpolymath/proven-cicd-and-workflows	50a443f01b1b85e4957b893a6f1a0ed2e8a52459
 hyperpolymath/proven-cicd-and-workflows	50a443f01b1b85e4957b893a6f1a0ed2e8a52459	swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
 hyperpolymath/proven-cicd-and-workflows	50a443f01b1b85e4957b893a6f1a0ed2e8a52459	taiki-e/install-action@ab49d3c64680143e184118bed66a46419fc15519
 
-# Reviewed source: hyperpolymath/hypatia/.github/workflows/credential-read-check.yml@f2c0604880f615bec5edda7aaefc8feac3d04cc5
-hyperpolymath/hypatia	f2c0604880f615bec5edda7aaefc8feac3d04cc5	step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a
+# Reviewed source: hyperpolymath/hypatia/.github/workflows/credential-read-check.yml@d158aed87f76b93e4f291e995bef9f26559c7fb2
+hyperpolymath/hypatia	d158aed87f76b93e4f291e995bef9f26559c7fb2	step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a
