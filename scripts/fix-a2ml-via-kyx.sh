@@ -574,7 +574,7 @@ if [[ "$n_ref" -gt 0 ]]; then
     "A2ML is retired (D99, D269c, D312, D313), and conversion is kyX'"'"'s front end only (D313). These files could not be converted **losslessly by kyX**, so nothing was changed. **Do not hand-convert them.**\n",
     (.refused | group_by(.family)[] |
       "### \(.[0].family)" + (if .[0].spec then " — `1-formats/deed/mappings/\(.[0].spec)`" else " — no mapping spec yet" end) + "\n",
-      (.[] | "- `\(.path)`\n" + ([.reasons[] | "  - " + .] | join("\n"))),
+      (.[] | "- `\(.path)`\n  Data-only refusal reasons (verbatim):\n\n```text\n" + ([.reasons[]] | join("\n")) + "\n```"),
       ""),
     "What unblocks each: a kyX front end for the family (metadatastician/kyx), a mapping spec where there is none, or a fix to the source that kyX names.\n",
     "_Opened by gitbot-fleet `scripts/fix-a2ml-via-kyx.sh`; it will not open a second issue for the same refusal._"
