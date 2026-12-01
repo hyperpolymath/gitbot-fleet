@@ -36,6 +36,7 @@ export AFFIRMED=2026-11-17
 pass=0 fail=0 VERDICT=0
 TMP="$(mktemp -d)"
 # Only the verdict line may exit 0 or 1; any other non-zero exit is a harness fault -> 2.
+# shellcheck disable=SC2317  # invoked via trap EXIT
 cleanup() { local rc=$?; rm -rf "$TMP"; if [[ $VERDICT -eq 0 && $rc -ne 0 && $rc -ne 2 ]]; then echo "NOT RUN: harness fault (exit $rc before the verdict)" >&2; exit 2; fi; }
 trap cleanup EXIT
 ok() { echo "PASS: $1"; pass=$((pass+1)); }
