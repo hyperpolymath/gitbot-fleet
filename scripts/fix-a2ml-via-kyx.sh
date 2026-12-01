@@ -591,7 +591,7 @@ REPORTS_DONE=1
 
 echo "fix-a2ml-via-kyx: $n_conv converted, $n_ref refused; reports in $REPORT_DIR"
 if [[ "$n_ref" -gt 0 ]]; then
-  jq -r '.refused[] | "REFUSED\t\(.path)\t\(.reasons[0])"' "$REPORT_DIR/a2ml-report.json" >&2
+  jq -r '.refused[] | "REFUSED\t\(.path)\treasons=\((.reasons|length))"' "$REPORT_DIR/a2ml-report.json" >&2
 fi
 if [[ "$n_ref" -eq 0 ]]; then exit 0; fi
 if [[ "$n_conv" -gt 0 ]]; then exit 3; fi
