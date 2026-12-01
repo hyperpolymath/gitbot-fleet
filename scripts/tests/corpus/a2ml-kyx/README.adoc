@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: MPL-2.0
+= a2ml-kyx corpus
+
+Seeded fixtures for `scripts/tests/fix-a2ml-via-kyx-test.sh` and
+`scripts/tests/a2ml-census-test.sh` (proven-tests-and-benches doctrine:
+every test ships a silence fixture and a firing fixture). Files named
+`fixture-firing/` hold deliberate defect specimens; scanners should exclude them.
+The retired `.a2ml` files here are inert test data, never read by a bot as repo facts.
+
+[cols="1,2,2"]
+|===
+| Test | Declared defect class | Fixtures
+
+| fix-a2ml-via-kyx-test.sh
+| A tracked retired `.a2ml` remains in a repo: the fixer must convert it with kyX or refuse loudly, and must stay silent on a repo with none.
+| `silence/` (chora only: must exit 0, change nothing); `fixture-firing/` (chora + canonical ECOSYSTEM.a2ml: must fire, i.e. stage a deed and delete the source)
+
+| a2ml-census-test.sh
+| A source value absent from the deed (value loss).
+| `census/silence.a2ml` (all values present: exit 0); `census/fixture-firing.a2ml` (one value missing: exit 1); both against `census/deed.ast.json`
+|===
+
+Exit codes: 0 = ran and the required outcome was observed; 1 = ran, wrong
+outcome; 2 = no check performed (harness crash, missing tool or fixture).
+
+THIN (recorded, not hidden): kyX is stubbed here, so these tests do not
+certify kyX's translation, only the fixer's gates. "Never hand-converts" is
+a claim about the fixer's code paths under the injected faults in the test
+(lossy, dropped, bad-grammar, crash, git/mv failures). Out of scope
+(residue): kyX's own mapping, non-ECOSYSTEM families, concurrent writers
+outside the injected ones. Per-test results are not composed into a suite claim.

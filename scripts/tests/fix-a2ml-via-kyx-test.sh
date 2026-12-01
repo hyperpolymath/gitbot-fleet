@@ -10,6 +10,13 @@
 # metadatastician/standards checkout. Without it the suite does not run and
 # exits 2 (NOT RUN), never 0.
 #
+# Exit: 0 ran, every required outcome observed · 1 ran, a wrong outcome · 2 NO CHECK
+# PERFORMED (missing tool or fixture, or a harness crash). A crash is never 0 or 1.
+# Declared defect class: a tracked retired .a2ml left in a repo (fixer must convert
+# it with kyX or refuse loudly, and stay silent on a repo with none). Committed
+# fixtures: scripts/tests/corpus/a2ml-kyx/{silence,fixture-firing}; see its README
+# for the THIN note and residue list.
+#
 # Usage: STANDARDS=/path/to/standards bash scripts/tests/fix-a2ml-via-kyx-test.sh
 set -euo pipefail
 
@@ -26,8 +33,11 @@ export STANDARDS_COMMIT=b49a33e991f37a2249d873cbdc02c27a08f05d6d
 export KYX_COMMIT=731e63ab4c3b02a6e4751de97208ea65eb8bdf6e
 export AFFIRMED=2026-11-17
 
-pass=0 fail=0
-TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
+pass=0 fail=0 VERDICT=0
+TMP="$(mktemp -d)"
+# Only the verdict line may exit 0 or 1; any other non-zero exit is a harness fault -> 2.
+cleanup() { local rc=$?; rm -rf "$TMP"; if [[ $VERDICT -eq 0 && $rc -ne 0 && $rc -ne 2 ]]; then echo "NOT RUN: harness fault (exit $rc before the verdict)" >&2; exit 2; fi; }
+trap cleanup EXIT
 ok() { echo "PASS: $1"; pass=$((pass+1)); }
 no() { echo "FAIL: $1"; fail=$((fail+1)); }
 check() { if [[ "$2" == "$3" ]]; then ok "$1"; else no "$1 (want ${2@Q}, got ${3@Q})"; fi; }
@@ -557,5 +567,29 @@ check "two chora deeds: refuse ambiguous identity before requiring kyX" "2 1" \
   "$RC $(jq '[.refused[] | select(.reasons[0]|contains("found 2"))] | length' "$REPORT/a2ml-report.json")"
 check "two chora deeds: tree untouched" "" "$(git -C "$r" status --porcelain)"
 
+# --- committed fixture pair (silence + firing) ------------------------------
+CORPUS="$ROOT/scripts/tests/corpus/a2ml-kyx"
+fromcorpus() { # fixture dir -> fresh git repo copied from it
+  [[ -d "$CORPUS/$1" ]] || { echo "NOT RUN: missing fixture $CORPUS/$1" >&2; exit 2; }
+  local r="$TMP/corpus-$1"; rm -rf "$r"; mkdir -p "$r"; cp -a "$CORPUS/$1/." "$r/"
+  git -C "$r" init -q; git -C "$r" config user.email t@t; git -C "$r" config user.name t
+  git -C "$r" add -A; git -C "$r" commit -qm fixture; printf '%s\n' "$r"
+}
+# SILENCE: no .a2ml present. Any change or non-zero exit is a harness fault (exit 2), not a subject verdict.
+r=$(fromcorpus silence); KYX='' run "$r"
+if [[ $RC -ne 0 || -n "$(git -C "$r" status --porcelain)" ]]; then
+  echo "NOT RUN: silence fixture fired (rc $RC): harness fault" >&2; VERDICT=2; exit 2
+fi
+ok "silence fixture: a repo with no .a2ml exits 0 and is untouched"
+# FIRING: the specimen must fire: converted, deed staged, source staged for deletion.
+r=$(fromcorpus fixture-firing); run "$r"
+check "firing fixture: the specimen .a2ml is converted (exit 0)" 0 "$RC"
+check "firing fixture: deed staged, source deletion staged" \
+  "A .machine_readable/descriptiles/ECOSYSTEM.deed;D .machine_readable/descriptiles/ECOSYSTEM.a2ml;" "$(staged "$r")"
+# Must-fail control: the same specimen with a refusing kyX must NOT convert (loud, exit 2, tree untouched).
+r=$(fromcorpus fixture-firing); STUB_KYX=refuse run "$r"
+check "firing fixture, refusing kyX: exit 2, nothing staged" "2 " "$RC $(staged "$r")"
+
 echo "fix-a2ml-via-kyx-test: $pass passed, $fail failed"
-[[ "$fail" -eq 0 ]]
+if [[ "$fail" -eq 0 ]]; then VERDICT=1; exit 0; fi
+VERDICT=1; exit 1

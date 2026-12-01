@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: MPL-2.0
+[project]
+name = "demo"
+purpose = "A demo used by the fixer tests."
+[position-in-ecosystem]
+ecosystem = "hyperpolymath"
+type = "tool"
+[[related-projects.projects]]
+name = "standards"
+relationship = "standard-source"
+notes = "Reads its grammar."

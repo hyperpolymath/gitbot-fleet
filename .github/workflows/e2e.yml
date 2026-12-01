@@ -167,3 +167,37 @@ jobs:
         run: bash scripts/departures.sh validate
       - name: Check no departure has resolved (a resolved row must be pruned)
         run: bash scripts/departures.sh check
+  a2ml-kyx-fixer:
+    # Proven-tests-and-benches doctrine: each test ships a committed silence and
+    # firing fixture (scripts/tests/corpus/a2ml-kyx/) and three outcomes:
+    # 0 observed, 1 wrong outcome, 2 no check performed. Exit 2 fails this job
+    # like exit 1; it is never reported as a pass. A separate job (not a step of
+    # `e2e`) so a red pinned-source-closure cannot hide these results.
+    name: A2ML kyX fixer tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Checkout the standards deed linter (pinned commit)
+        uses: actions/checkout@v7.0.1
+        with:
+          repository: metadatastician/standards
+          ref: b49a33e991f37a2249d873cbdc02c27a08f05d6d
+          path: .standards-deed
+          persist-credentials: false
+          sparse-checkout: 1-formats/deed/tools/deed_lint.js
+          sparse-checkout-cone-mode: false
+      - name: Install Bun (official release, content-hash pinned)
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/bun.zip"
+          curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/bun-linux-x64.zip -o "$archive"
+          printf '%s  %s\n' bf8ccbfb2b0b80159e0f9a6d15c55317add8077534dbc6130a3edb52fccb395c "$archive" | sha256sum -c -
+          unzip -q "$archive" -d "$RUNNER_TEMP/bun"
+          echo "$RUNNER_TEMP/bun/bun-linux-x64" >> "$GITHUB_PATH"
+      - name: Value census (silence + firing fixtures)
+        run: bash scripts/tests/a2ml-census-test.sh
+      - name: A2ML kyX fixer (silence + firing fixtures, must-fail controls)
+        run: STANDARDS="$PWD/.standards-deed" bash scripts/tests/fix-a2ml-via-kyx-test.sh

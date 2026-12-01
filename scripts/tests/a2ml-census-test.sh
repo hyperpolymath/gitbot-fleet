@@ -1,19 +1,38 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MPL-2.0
 # Unit tests for the value census, independent of kyX and standards.
+# Exit: 0 ran, every required outcome observed · 1 ran, wrong outcome (an assertion
+# failed) · 2 NO CHECK PERFORMED (missing bun/fixture, harness crash); never 0 or 1.
+# Declared defect class: a source value absent from the deed (value loss).
+# Fixtures: scripts/tests/corpus/a2ml-kyx/census/{silence,fixture-firing}.a2ml
 # Usage: bash scripts/tests/a2ml-census-test.sh (Bun only; normally < 5s).
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 command -v bun >/dev/null || { echo 'NOT RUN: needs bun' >&2; exit 2; }
-CENSUS="$ROOT/scripts/lib/a2ml-census.js" bun run - <<'JS'
+CORPUS="$ROOT/scripts/tests/corpus/a2ml-kyx/census"
+for f in silence.a2ml fixture-firing.a2ml deed.ast.json; do
+  [[ -f "$CORPUS/$f" ]] || { echo "NOT RUN: missing fixture $CORPUS/$f" >&2; exit 2; }
+done
+CENSUS="$ROOT/scripts/lib/a2ml-census.js" CORPUS="$CORPUS" bun run - <<'JS'
 import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 const { a2mlValues, deedValues, census } = await import(process.env.CENSUS);
-let passed = 0;
-function test(name, fn) { fn(); console.log(`PASS: ${name}`); passed++; }
+let passed = 0, failed = 0;
+// An assertion failure is a wrong outcome (exit 1); anything else thrown is a
+// harness fault, never blamed on the subject: exit 2 (NO CHECK PERFORMED).
+const harnessFault = e => { console.error(`NOT RUN: harness fault: ${e && e.stack || e}`); process.exit(2); };
+process.on('uncaughtException', harnessFault);
+process.on('unhandledRejection', harnessFault);
+function test(name, fn) {
+  try { fn(); } catch (e) {
+    if (e instanceof assert.AssertionError) { console.log(`FAIL: ${name}\n${e.message}`); failed++; return; }
+    throw e;
+  }
+  console.log(`PASS: ${name}`); passed++;
+}
 const field = (key, kind, value) => ['field', key, [kind, value]];
 const ast = (...items) => ({ items });
 const strings = (...values) => ast(...values.map(v => field('renamed', 'string', v)));
@@ -118,5 +137,18 @@ try {
     assert.equal(r.status, status); assert.equal(r.stderr, ''); assert.deepEqual(JSON.parse(r.stdout), expected);
   });
 } finally { rmSync(tmp, { recursive: true, force: true }); }
-console.log(`a2ml-census-test: ${passed} passed`);
+// Committed fixture pair. SILENCE: clean input must not fire (a fire is a harness fault).
+// FIRING: a specimen of the declared class must fire (silence is a payload fault).
+{
+  const run = src => spawnSync('bun', [process.env.CENSUS, 'check', join(process.env.CORPUS, src), join(process.env.CORPUS, 'deed.ast.json')], { encoding: 'utf8' });
+  const quiet = run('silence.a2ml');
+  if (quiet.status !== 0) harnessFault(`silence fixture fired or crashed (status ${quiet.status}): ${quiet.stderr}`);
+  console.log('PASS: silence fixture: clean source does not fire'); passed++;
+  test('firing fixture: value loss is reported (exit 1, missing = ["never mapped"])', () => {
+    const r = run('fixture-firing.a2ml');
+    assert.equal(r.status, 1); assert.deepEqual(JSON.parse(r.stdout).missing, ['never mapped']);
+  });
+}
+console.log(`a2ml-census-test: ${passed} passed, ${failed} failed`);
+if (failed) process.exit(1);
 JS
