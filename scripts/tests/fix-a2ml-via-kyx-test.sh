@@ -41,7 +41,10 @@ cleanup() { local rc=$?; rm -rf "$TMP"; if [[ $VERDICT -eq 0 && $rc -ne 0 && $rc
 trap cleanup EXIT
 ok() { echo "PASS: $1"; pass=$((pass+1)); }
 no() { echo "FAIL: $1"; fail=$((fail+1)); }
-check() { if [[ "$2" == "$3" ]]; then ok "$1"; else no "$1 (want ${2@Q}, got ${3@Q})"; fi; }
+check() { # name want got
+  local name="$1" want="$2" got="$3"
+  if [[ "$want" == "$got" ]]; then ok "$name"; else no "$name (want ${want@Q}, got ${got@Q})"; fi
+}
 
 CHORA=';; SPDX-License-Identifier: MPL-2.0
 (repo-deed
@@ -122,10 +125,14 @@ mkrepo() { # name -> path of a fresh repo with chora + sources
   printf '%s\n' "$r"
 }
 run() { # repo -> sets RC, REPORT
+  local repo="$1"
   REPORT="$TMP/report-$RANDOM"; mkdir -p "$REPORT"; RC=0
-  A2ML_REPORT_DIR="$REPORT" bash "$FIX" "$1" > "$TMP/out" 2> "$TMP/err" || RC=$?
+  A2ML_REPORT_DIR="$REPORT" bash "$FIX" "$repo" > "$TMP/out" 2> "$TMP/err" || RC=$?
 }
-staged() { git -C "$1" diff --cached --name-status | tr '\t' ' ' | LC_ALL=C sort | tr '\n' ';'; }
+staged() { # repo
+  local repo="$1"
+  git -C "$repo" diff --cached --name-status | tr '\t' ' ' | LC_ALL=C sort | tr '\n' ';'
+}
 
 # --- the census on its own ---------------------------------------------------
 printf '%s\n' "$GOOD_DEED" > "$TMP/ECOSYSTEM.deed"
@@ -215,6 +222,7 @@ for mode in refuse drop lossy badgrammar crash no-output empty-output; do
     badgrammar) want='does not pass standards deed_lint' ;;
     crash) want='kyX failed (exit 2)' ;;
     no-output|empty-output) want='kyX failed (exit 0)' ;;
+    *) echo "NOT RUN: no expected reason declared for mode $mode" >&2; VERDICT=2; exit 2 ;;
   esac
   if [[ "$reason" == *"$want"* ]]; then ok "$mode: the reason names the gate"; else no "$mode: reason ${reason@Q} lacks ${want@Q}"; fi
 done
@@ -260,6 +268,8 @@ for mode in unset reject accept; do
   case "$mode" in
     unset) validator="" ;;
     reject) reject=ECOSYSTEM.k9.ncl ;;
+    accept) ;; # validator accepts both outputs
+    *) echo "NOT RUN: unknown K9 mode $mode" >&2; VERDICT=2; exit 2 ;;
   esac
   log="$TMP/k9-$mode.log"; : > "$log"
   K9_VALIDATE="$validator" K9_LOG="$log" K9_REJECT="$reject" STUB_KYX=k9 run "$r"
@@ -465,9 +475,10 @@ exec "$REAL_MKTEMP" "\$@"
 SH
 chmod +x "$WRAP"/*
 wrun() { # repo -> RC; the wrapped PATH, plus whatever FAIL_* the caller set
+  local repo="$1"
   rm -f "$WRAP/rm-failed"
   REPORT="$TMP/report-$RANDOM"; mkdir -p "$REPORT"; RC=0
-  PATH="$WRAP:$PATH" A2ML_REPORT_DIR="$REPORT" STUB_KYX=ok bash "$FIX" "$1" > "$TMP/out" 2> "$TMP/err" || RC=$?
+  PATH="$WRAP:$PATH" A2ML_REPORT_DIR="$REPORT" STUB_KYX=ok bash "$FIX" "$repo" > "$TMP/out" 2> "$TMP/err" || RC=$?
 }
 r=$(mkrepo discovery-fails)
 FAIL_GIT_LS_FILES=1 wrun "$r"
@@ -571,8 +582,9 @@ check "two chora deeds: tree untouched" "" "$(git -C "$r" status --porcelain)"
 # --- committed fixture pair (silence + firing) ------------------------------
 CORPUS="$ROOT/scripts/tests/corpus/a2ml-kyx"
 fromcorpus() { # fixture dir -> fresh git repo copied from it
-  [[ -d "$CORPUS/$1" ]] || { echo "NOT RUN: missing fixture $CORPUS/$1" >&2; exit 2; }
-  local r="$TMP/corpus-$1"; rm -rf "$r"; mkdir -p "$r"; cp -a "$CORPUS/$1/." "$r/"
+  local fixture="$1"
+  [[ -d "$CORPUS/$fixture" ]] || { echo "NOT RUN: missing fixture $CORPUS/$fixture" >&2; exit 2; }
+  local r="$TMP/corpus-$fixture"; rm -rf "$r"; mkdir -p "$r"; cp -a "$CORPUS/$fixture/." "$r/"
   git -C "$r" init -q; git -C "$r" config user.email t@t; git -C "$r" config user.name t
   git -C "$r" add -A; git -C "$r" commit -qm fixture; printf '%s\n' "$r"
 }

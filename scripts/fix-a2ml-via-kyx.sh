@@ -96,8 +96,9 @@ redact_lines() {
 # The tracked .a2ml files, NUL-delimited end to end (a name with a newline in
 # it stays one name, and is refused below), sorted, case-insensitive suffix.
 a2ml_files() {
+  local repo="$1"
   local -a statuses
-  if git -C "$1" ls-files -z | grep -zaiE '\.a2ml$' | LC_ALL=C sort -z; then
+  if git -C "$repo" ls-files -z | grep -zaiE '\.a2ml$' | LC_ALL=C sort -z; then
     return 0
   else
     statuses=("${PIPESTATUS[@]}")
@@ -147,6 +148,7 @@ fi
 for f in "${FILES[@]}"; do
   case "$f" in
     *$'\n'*|*$'\t'*|-*) die "refusing a tracked path with a control character or leading dash: ${f@Q}" 2 ;;
+    *) ;; # an ordinary tracked path
   esac
 done
 
@@ -155,7 +157,10 @@ if [[ -z "$REPORT_DIR" ]]; then REPORT_DIR="$(mktemp -d "${TMPDIR:-/tmp}/a2ml-ky
 mkdir -p "$REPORT_DIR"
 # Physical paths on both sides: a symlink outside that points inside is inside.
 REPORT_DIR="$(cd "$REPORT_DIR" && pwd -P)"
-case "$REPORT_DIR/" in "$REPO"/*) die "A2ML_REPORT_DIR must be outside the repository" 64 ;; esac
+case "$REPORT_DIR/" in
+  "$REPO"/*) die "A2ML_REPORT_DIR must be outside the repository" 64 ;;
+  *) ;; # outside the repository: fine
+esac
 for name in a2ml-report.json a2ml-pr.md a2ml-p1-issue.md; do
   if [[ -L "$REPORT_DIR/$name" || ( -e "$REPORT_DIR/$name" && ! -f "$REPORT_DIR/$name" ) ]]; then
     die "$REPORT_DIR/$name exists and is not a regular file; refusing to write through it" 64
@@ -175,10 +180,9 @@ SOURCE_REMOVED=0 # set only after git rm succeeds
 
 # Roll back the generated target independently of the source.
 undo_target() {
-  if [[ -e "$REPO/$TARGET" || -L "$REPO/$TARGET" ]]; then
-    if [[ ! -f "$REPO/$TARGET" || -L "$REPO/$TARGET" ]] || ! cmp -s -- "$REPO/$TARGET" "$WORK/ECOSYSTEM.deed"; then
-      echo "$TARGET was changed after it was generated; left unchanged" >> "$WORK/undo.err"; return 1
-    fi
+  if [[ -e "$REPO/$TARGET" || -L "$REPO/$TARGET" ]] &&
+     { [[ ! -f "$REPO/$TARGET" || -L "$REPO/$TARGET" ]] || ! cmp -s -- "$REPO/$TARGET" "$WORK/ECOSYSTEM.deed"; }; then
+    echo "$TARGET was changed after it was generated; left unchanged" >> "$WORK/undo.err"; return 1
   fi
   local entry
   entry="$(git -C "$REPO" ls-files --stage -- "$TARGET" 2>> "$WORK/undo.err")" || return 1
@@ -214,8 +218,9 @@ undo_source() {
 }
 
 undo_stage() { # src
-  local status failed=0 paths=("$1")
-  undo_source "$1" || failed=1
+  local src="$1" status failed=0
+  local -a paths=("$src")
+  undo_source "$src" || failed=1
   if [[ "$CREATED_TARGET" -eq 1 ]]; then
     paths+=("$TARGET")
     undo_target || failed=1
@@ -263,10 +268,10 @@ trap on_exit EXIT
 
 # Replace the random work directory with <work> in a file, literally.
 scrub() {
-  local text
-  text="$(<"$1")"
+  local file="$1" text
+  text="$(<"$file")"
   [[ -n "$text" ]] || return 0
-  printf '%s\n' "${text//"$WORK"/<work>}" > "$1"
+  printf '%s\n' "${text//"$WORK"/<work>}" > "$file"
 }
 
 refuse() { # path family spec reason...
@@ -389,12 +394,13 @@ chora_identity() {
   git hash-object --no-filters -- "$REPO/$deed"
 }
 
-write_target() {
+write_target() { # src
+  local src="$1"
   local -
   set -o noclobber
   # The redirection must succeed before we claim the path, and we must claim
   # it before the write so rollback can detect a partial file.
-  { CREATED_TARGET=1; cat -- "$1" >&3; } 3> "$REPO/$TARGET"
+  { CREATED_TARGET=1; cat -- "$src" >&3; } 3> "$REPO/$TARGET"
 }
 
 eco_sources=()
@@ -538,10 +544,10 @@ jq -n --arg repo "$repo_name" --arg accept "$ACCEPT_DROPS" \
 # Each report is written to a new file in REPORT_DIR and renamed over the old
 # one: a rename replaces a link instead of writing through it.
 publish() { # source name
-  local tmp
-  tmp="$(mktemp "$REPORT_DIR/.$2.XXXXXX")"
-  cat -- "$1" > "$tmp"
-  mv -fT -- "$tmp" "$REPORT_DIR/$2"
+  local src="$1" name="$2" tmp
+  tmp="$(mktemp "$REPORT_DIR/.$name.XXXXXX")"
+  cat -- "$src" > "$tmp"
+  mv -fT -- "$tmp" "$REPORT_DIR/$name"
 }
 publish "$WORK/a2ml-report.json" a2ml-report.json
 rm -f -- "$REPORT_DIR/a2ml-pr.md" "$REPORT_DIR/a2ml-p1-issue.md"

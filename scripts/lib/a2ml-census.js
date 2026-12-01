@@ -29,148 +29,254 @@ function fail(msg) {
 }
 
 // --- A2ML (the retired TOML-like record dialect) value lexer --------------
+// State is one small object so each lexing rule is a named helper of low
+// complexity: { s: normalized text, i: offset, line: 1-based, out: values }.
 
-export function a2mlValues(text) {
-  const s = text.replace(/\r\n/g, "\n");
-  const out = [];
-  let i = 0;
-  let line = 1;
-  const peek = (k = 0) => s[i + k];
-  const err = (m) => fail(`A2ML line ${line}: ${m}`);
-  const skipWs = (newlines) => {
-    for (;;) {
-      const c = peek();
-      if (c === " " || c === "\t") i++;
-      else if (newlines && c === "\n") { i++; line++; }
-      else if (c === "#") { while (i < s.length && peek() !== "\n") i++; }
-      else return;
-    }
-  };
-  // One escape, after its backslash; the same rules in "..." and """...""".
-  const escape = () => {
-    const e = s[i++];
-    const map = { n: "\n", t: "\t", r: "\r", '"': '"', "\\": "\\", b: "\b", f: "\f" };
-    if (e in map) return map[e];
-    if (e === "u" || e === "U") {
-      const n = e === "u" ? 4 : 8;
-      const hex = s.slice(i, i + n);
-      if (!/^[0-9A-Fa-f]+$/.test(hex) || hex.length !== n) err("bad \\u escape");
-      const cp = parseInt(hex, 16);
-      if (cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) err("\\u escape is not a Unicode scalar value");
-      i += n;
-      return String.fromCodePoint(cp);
-    }
-    err(`bad escape \\${e}`);
-  };
-  const basic = () => {
-    // after the opening quote
-    let v = "";
-    for (;;) {
-      const c = s[i++];
-      if (c === undefined || c === "\n") err("unterminated string");
-      if (c === '"') return v;
-      if (c === "\\") v += escape();
-      else v += c;
-    }
-  };
-  const multi = (q) => {
-    // after the opening triple quote; a newline right after it is trimmed
-    if (peek() === "\n") { i++; line++; }
-    let v = "";
-    for (;;) {
-      if (i >= s.length) err("unterminated multi-line string");
-      if (s.startsWith(q + q + q, i)) { i += 3; return v; }
-      const c = s[i++];
-      if (c === "\n") line++;
-      if (q === '"' && c === "\\") {
-        // A line-ending backslash is the last non-whitespace character on its
-        // line (TOML 1.0), so spaces or tabs may follow it before the break.
-        let j = i;
-        while (s[j] === " " || s[j] === "\t") j++;
-        if (s[j] === "\n") { // trim the padding, the break and the next indent
-          i = j;
-          while (peek() === "\n" || peek() === " " || peek() === "\t") { if (peek() === "\n") line++; i++; }
-          continue;
-        }
-        v += escape();
-      } else v += c;
-    }
-  };
-  const value = () => {
-    skipWs(false);
-    const c = peek();
-    if (s.startsWith('"""', i)) { i += 3; out.push(multi('"')); return; }
-    if (s.startsWith("'''", i)) { i += 3; out.push(multi("'")); return; }
-    if (c === '"') { i++; out.push(basic()); return; }
-    if (c === "'") {
-      i++;
-      const j = s.indexOf("'", i);
-      const nl = s.indexOf("\n", i);
-      if (j < 0 || (nl >= 0 && nl < j)) err("unterminated literal string");
-      out.push(s.slice(i, j));
-      i = j + 1;
+const ESCAPES = { n: "\n", t: "\t", r: "\r", '"': '"', "\\": "\\", b: "\b", f: "\f" };
+const HEX = /^[0-9A-Fa-f]+$/;
+
+const peek = (L) => L.s[L.i];
+const err = (L, m) => fail(`A2ML line ${L.line}: ${m}`);
+
+function skipToEol(L) {
+  while (L.i < L.s.length && peek(L) !== "\n") {
+    L.i++;
+  }
+}
+
+function skipWs(L, newlines) {
+  for (;;) {
+    const c = peek(L);
+    if (c === " " || c === "\t") {
+      L.i++;
+    } else if (newlines && c === "\n") {
+      L.i++;
+      L.line++;
+    } else if (c === "#") {
+      skipToEol(L);
+    } else {
       return;
     }
-    if (c === "[") {
-      i++;
-      for (;;) {
-        skipWs(true);
-        if (peek() === "]") { i++; return; }
-        value();
-        skipWs(true);
-        if (peek() === ",") { i++; continue; }
-        if (peek() === "]") { i++; return; }
-        err("expected , or ] in an array");
+  }
+}
+
+// \u (4 hex digits) or \U (8), after the letter: one Unicode scalar value.
+function unicodeEscape(L, e) {
+  const n = e === "u" ? 4 : 8;
+  const hex = L.s.slice(L.i, L.i + n);
+  if (!HEX.test(hex) || hex.length !== n) {
+    err(L, String.raw`bad \u escape`);
+  }
+  const cp = Number.parseInt(hex, 16);
+  if (cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) {
+    err(L, String.raw`\u escape is not a Unicode scalar value`);
+  }
+  L.i += n;
+  return String.fromCodePoint(cp);
+}
+
+// One escape, after its backslash; the same rules in "..." and """...""".
+function escape(L) {
+  const e = L.s[L.i++];
+  if (e in ESCAPES) {
+    return ESCAPES[e];
+  }
+  if (e === "u" || e === "U") {
+    return unicodeEscape(L, e);
+  }
+  return err(L, `bad escape \\${e}`);
+}
+
+// After the opening quote of a "..." string.
+function basic(L) {
+  let v = "";
+  for (;;) {
+    const c = L.s[L.i++];
+    if (c === undefined || c === "\n") {
+      err(L, "unterminated string");
+    }
+    if (c === '"') {
+      return v;
+    }
+    v += c === "\\" ? escape(L) : c;
+  }
+}
+
+// After a backslash in """...""": a line-ending backslash is the last
+// non-whitespace character on its line (TOML 1.0), so spaces or tabs may
+// follow it before the break. If so, trim the padding, the break and the next
+// indent and return true; otherwise leave the position alone and return false.
+function lineContinuation(L) {
+  let j = L.i;
+  while (L.s[j] === " " || L.s[j] === "\t") {
+    j++;
+  }
+  if (L.s[j] !== "\n") {
+    return false;
+  }
+  L.i = j;
+  while (peek(L) === "\n" || peek(L) === " " || peek(L) === "\t") {
+    if (peek(L) === "\n") {
+      L.line++;
+    }
+    L.i++;
+  }
+  return true;
+}
+
+// After the opening triple quote; a newline right after it is trimmed.
+function multi(L, q) {
+  if (peek(L) === "\n") {
+    L.i++;
+    L.line++;
+  }
+  let v = "";
+  for (;;) {
+    if (L.i >= L.s.length) {
+      err(L, "unterminated multi-line string");
+    }
+    if (L.s.startsWith(q + q + q, L.i)) {
+      L.i += 3;
+      return v;
+    }
+    const c = L.s[L.i++];
+    if (c === "\n") {
+      L.line++;
+    }
+    if (q === '"' && c === "\\") {
+      if (!lineContinuation(L)) {
+        v += escape(L);
       }
+    } else {
+      v += c;
     }
-    if (c === "{") {
-      i++;
-      for (;;) {
-        skipWs(false);
-        if (peek() === "}") { i++; return; }
-        key();
-        value();
-        skipWs(false);
-        if (peek() === ",") { i++; continue; }
-        if (peek() === "}") { i++; return; }
-        err("expected , or } in an inline table");
-      }
+  }
+}
+
+// 'literal': no escapes, single line.
+function literal(L) {
+  L.i++;
+  const j = L.s.indexOf("'", L.i);
+  const nl = L.s.indexOf("\n", L.i);
+  if (j < 0 || (nl >= 0 && nl < j)) {
+    err(L, "unterminated literal string");
+  }
+  L.out.push(L.s.slice(L.i, j));
+  L.i = j + 1;
+}
+
+// Bare scalar: bool, number, date.
+function bare(L) {
+  let j = L.i;
+  while (j < L.s.length && !/[\s,\]}#]/.test(L.s[j])) {
+    j++;
+  }
+  const tok = L.s.slice(L.i, j);
+  if (tok === "") {
+    err(L, "expected a value");
+  }
+  L.out.push(tok);
+  L.i = j;
+}
+
+// An array or inline table: items separated by commas, a trailing comma allowed.
+function collection(L, close, newlines, item, what) {
+  L.i++;
+  for (;;) {
+    skipWs(L, newlines);
+    if (peek(L) === close) {
+      L.i++;
+      return;
     }
-    // bare scalar: bool, number, date
-    let j = i;
-    while (j < s.length && !/[\s,\]}#]/.test(s[j])) j++;
-    const tok = s.slice(i, j);
-    if (tok === "") err("expected a value");
-    out.push(tok);
-    i = j;
-  };
-  const key = () => {
-    // a bare, quoted or dotted key, then '='
-    skipWs(false);
-    while (i < s.length && peek() !== "=") {
-      if (peek() === "\n") err("a key without '='");
-      if (peek() === '"') { i++; basic(); continue; }
-      if (peek() === "'") { const j = s.indexOf("'", i + 1); if (j < 0) err("bad key"); i = j + 1; continue; }
-      i++;
-    }
-    if (peek() !== "=") err("expected '='");
-    i++;
-  };
-  while (i < s.length) {
-    skipWs(true);
-    if (i >= s.length) break;
-    if (peek() === "[" || peek() === "@") {
-      // A table header is a name, not a value. An `@directive(...)` line is
-      // kyX's drop doctrine's to report (spec §4), so the drop gate covers it.
-      while (i < s.length && peek() !== "\n") i++;
+    item(L);
+    skipWs(L, newlines);
+    if (peek(L) === ",") {
+      L.i++;
       continue;
     }
-    key();
-    value();
-    skipWs(false);
-    if (i < s.length && peek() !== "\n") err("trailing content after a value");
+    if (peek(L) === close) {
+      L.i++;
+      return;
+    }
+    err(L, `expected , or ${close} in ${what}`);
   }
-  return out;
+}
+
+function value(L) {
+  skipWs(L, false);
+  const c = peek(L);
+  if (L.s.startsWith('"""', L.i)) {
+    L.i += 3;
+    L.out.push(multi(L, '"'));
+  } else if (L.s.startsWith("'''", L.i)) {
+    L.i += 3;
+    L.out.push(multi(L, "'"));
+  } else if (c === '"') {
+    L.i++;
+    L.out.push(basic(L));
+  } else if (c === "'") {
+    literal(L);
+  } else if (c === "[") {
+    collection(L, "]", true, value, "an array");
+  } else if (c === "{") {
+    collection(L, "}", false, (M) => { key(M); value(M); }, "an inline table");
+  } else {
+    bare(L);
+  }
+}
+
+function skipLiteralKey(L) {
+  const j = L.s.indexOf("'", L.i + 1);
+  if (j < 0) {
+    err(L, "bad key");
+  }
+  L.i = j + 1;
+}
+
+// A bare, quoted or dotted key, then '='.
+function key(L) {
+  skipWs(L, false);
+  while (L.i < L.s.length && peek(L) !== "=") {
+    const c = peek(L);
+    if (c === "\n") {
+      err(L, "a key without '='");
+    }
+    if (c === '"') {
+      L.i++;
+      basic(L);
+    } else if (c === "'") {
+      skipLiteralKey(L);
+    } else {
+      L.i++;
+    }
+  }
+  if (peek(L) !== "=") {
+    err(L, "expected '='");
+  }
+  L.i++;
+}
+
+export function a2mlValues(text) {
+  const L = { s: text.replaceAll("\r\n", "\n"), i: 0, line: 1, out: [] };
+  while (L.i < L.s.length) {
+    skipWs(L, true);
+    if (L.i >= L.s.length) {
+      break;
+    }
+    if (peek(L) === "[" || peek(L) === "@") {
+      // A table header is a name, not a value. An `@directive(...)` line is
+      // kyX's drop doctrine's to report (spec §4), so the drop gate covers it.
+      skipToEol(L);
+      continue;
+    }
+    key(L);
+    value(L);
+    skipWs(L, false);
+    if (L.i < L.s.length && peek(L) !== "\n") {
+      err(L, "trailing content after a value");
+    }
+  }
+  return L.out;
 }
 
 // --- deed AST (deed_lint.js --ast-json) value collector -------------------
@@ -180,9 +286,15 @@ export function deedValues(ast) {
   const node = (n) => {
     if (!Array.isArray(n) || n.length < 2) return;
     const [kind, v] = n;
-    if (kind === "list") { for (const x of v) node(x); return; }
-    if (kind === "boolean") { out.push(v === "#t" ? "true" : "false"); return; }
-    if (typeof v === "string") out.push(v);
+    if (kind === "list") {
+      for (const x of v) {
+        node(x);
+      }
+    } else if (kind === "boolean") {
+      out.push(v === "#t" ? "true" : "false");
+    } else if (typeof v === "string") {
+      out.push(v);
+    }
   };
   const items = (xs) => {
     for (const it of xs) {
