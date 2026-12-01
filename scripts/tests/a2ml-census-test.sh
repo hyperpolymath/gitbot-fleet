@@ -144,6 +144,15 @@ try {
   const quiet = run('silence.a2ml');
   if (quiet.status !== 0) harnessFault(`silence fixture fired or crashed (status ${quiet.status}): ${quiet.stderr}`);
   console.log('PASS: silence fixture: clean source does not fire'); passed++;
+  // Generated deed fields (canonical-name, ...) must not satisfy source values.
+  const gen = src => spawnSync('bun', [process.env.CENSUS, 'check', join(process.env.CORPUS, src), join(process.env.CORPUS, 'deed-generated.ast.json')], { encoding: 'utf8' });
+  const genQuiet = gen('generated-silence.a2ml');
+  if (genQuiet.status !== 0) harnessFault(`generated-field silence fixture fired or crashed (status ${genQuiet.status}): ${genQuiet.stderr}`);
+  console.log('PASS: generated-field silence fixture: a mapped value does not fire'); passed++;
+  test('generated-field firing fixture: a source note equal to the canonical name is NOT satisfied by it', () => {
+    const r = gen('generated-firing.a2ml');
+    assert.equal(r.status, 1); assert.deepEqual(JSON.parse(r.stdout).missing, ['demo']);
+  });
   test('firing fixture: value loss is reported (exit 1, missing = ["never mapped"])', () => {
     const r = run('fixture-firing.a2ml');
     assert.equal(r.status, 1); assert.deepEqual(JSON.parse(r.stdout).missing, ['never mapped']);

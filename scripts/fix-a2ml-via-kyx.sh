@@ -145,11 +145,16 @@ if [[ "${#FILES[@]}" -eq 0 ]]; then
   exit 0
 fi
 
+# Any ASCII control character (0x01-0x1F, 0x7F; NUL cannot occur in a bash
+# string) would reach stderr and the issue body as terminal escape sequences.
+has_control_char() { # name
+  local LC_ALL=C name="$1"
+  [[ "$name" =~ [[:cntrl:]] ]]
+}
 for f in "${FILES[@]}"; do
-  case "$f" in
-    *$'\n'*|*$'\t'*|-*) die "refusing a tracked path with a control character or leading dash: ${f@Q}" 2 ;;
-    *) ;; # an ordinary tracked path
-  esac
+  if has_control_char "$f" || [[ "$f" == -* ]]; then
+    die "refusing a tracked path with a control character or leading dash: ${f@Q}" 2
+  fi
 done
 
 REPORT_DIR="${A2ML_REPORT_DIR:-}"
@@ -173,6 +178,14 @@ probe="$(mktemp "$REPORT_DIR/.a2ml-probe.XXXXXX" 2>/dev/null)" \
 rm -f -- "$probe"
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/a2ml-kyx-work.XXXXXX")"
+# Physical path, like A2ML_REPORT_DIR: a work directory inside the repository
+# (TMPDIR pointed into it, or through a symlink) would put scratch files in the
+# tree being changed. Fail closed before anything else is written.
+WORK_REAL="$(cd "$WORK" && pwd -P)" || { rmdir -- "$WORK" 2>/dev/null; die "cannot resolve the work directory; nothing was changed" 73; }
+case "$WORK_REAL/" in
+  "$REPO"/*) rmdir -- "$WORK" 2>/dev/null; die "TMPDIR resolves inside the repository ($WORK_REAL); nothing was changed" 64 ;;
+  *) ;; # outside the repository: fine
+esac
 STAGED=()        # sources whose conversion is staged in the index
 REPORTS_DONE=0   # set once every report is published
 CREATED_TARGET=0 # set once THIS run created the target file (never a file that was already there)
@@ -441,6 +454,14 @@ for src in "${eco_sources[@]}"; do
   blocked="$(preflight "$src")"
   if [[ -n "$blocked" ]]; then
     refuse "$src" ECOSYSTEM "$spec" "$blocked"
+    continue
+  fi
+  # The index, not only the work tree: skip-worktree, sparse-checkout and
+  # assume-unchanged entries are tracked but absent or stale on disk.
+  indexed="$(git -C "$REPO" ls-files --cached -v -- "$TARGET")" \
+    || { refuse "$src" ECOSYSTEM "$spec" "cannot read the index for $TARGET; nothing was changed."; continue; }
+  if [[ -n "$indexed" ]]; then
+    refuse "$src" ECOSYSTEM "$spec" "$TARGET is already tracked (index entry: ${indexed%% *}), though it may be absent from the work tree (sparse checkout, skip-worktree); it is never overwritten."
     continue
   fi
   if ! SOURCE_INDEX="$(git -C "$REPO" ls-files --stage -- "$src")" || [[ -z "$SOURCE_INDEX" ]]; then

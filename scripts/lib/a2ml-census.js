@@ -281,6 +281,11 @@ export function a2mlValues(text) {
 
 // --- deed AST (deed_lint.js --ast-json) value collector -------------------
 
+// Top-level fields kyX writes itself rather than copying from the source. They
+// must never satisfy a source value: a source note equal to the canonical name
+// would otherwise pass with the field it maps to dropped.
+const GENERATED_FIELDS = new Set(["schema-version", "canonical-name", "of-chora", "affirmed", "affirmed-by"]);
+
 export function deedValues(ast) {
   const out = [];
   const node = (n) => {
@@ -296,14 +301,19 @@ export function deedValues(ast) {
       out.push(v);
     }
   };
-  const items = (xs) => {
+  const items = (xs, top) => {
     for (const it of xs) {
-      if (it[0] === "field") node(it[2]);
-      else if (it[0] === "clause") items(it[2]);
+      if (it[0] === "field") {
+        if (!(top && GENERATED_FIELDS.has(it[1]))) {
+          node(it[2]);
+        }
+      } else if (it[0] === "clause") {
+        items(it[2], false);
+      }
     }
   };
   if (!ast || !Array.isArray(ast.items)) fail("AST has no items (is it deed_lint --ast-json output?)");
-  items(ast.items);
+  items(ast.items, true);
   return out;
 }
 

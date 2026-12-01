@@ -603,6 +603,37 @@ check "firing fixture: deed staged, source deletion staged" \
 r=$(fromcorpus fixture-firing); STUB_KYX=refuse run "$r"
 check "firing fixture, refusing kyX: exit 2, nothing staged" "2 " "$RC $(staged "$r")"
 
+# --- review findings: each has a firing case (must refuse) and keeps the silence case above ---
+# (c) every ASCII control character in a tracked path is refused, not only \n and \t.
+for ctl in $'\r' $'\033' $'\a' $'\177'; do
+  r=$(mkrepo "ctl"); name="bad${ctl}name.a2ml"
+  printf 'x = "y"\n' > "$r/$name"; git -C "$r" add -A; git -C "$r" commit -qm ctl
+  run "$r"
+  check "control char ${ctl@Q} in a tracked path: refused, exit 2" 2 "$RC"
+  check "control char ${ctl@Q}: the raw byte never reaches stderr" 0 "$(LC_ALL=C grep -c "$ctl" "$TMP/err" || true)"
+  check "control char ${ctl@Q}: tree untouched" "" "$(git -C "$r" status --porcelain)"
+done
+# (b) TMPDIR resolving inside the repository (directly or through a symlink) is refused.
+for how in direct symlink; do
+  r=$(mkrepo "tmp-$how"); mkdir "$r/scratch"
+  if [[ "$how" == direct ]]; then td="$r/scratch"; else td="$TMP/tmp-link-$$"; ln -s "$r/scratch" "$td"; fi
+  REPORT="$TMP/report-$RANDOM"; mkdir -p "$REPORT"; RC=0
+  TMPDIR="$td" A2ML_REPORT_DIR="$REPORT" STUB_KYX=ok bash "$FIX" "$r" > "$TMP/out" 2> "$TMP/err" || RC=$?
+  check "TMPDIR inside the repo ($how): refused with exit 64" 64 "$RC"
+  check "TMPDIR inside the repo ($how): no work directory left behind" "" "$(ls -A "$r/scratch")"
+  check "TMPDIR inside the repo ($how): tree untouched" "" "$(git -C "$r" status --porcelain)"
+done
+# (d) a target tracked in the index but absent from the work tree (skip-worktree) is refused before conversion.
+for mode in skip-worktree assume-unchanged; do
+  r=$(mkrepo "idx-$mode"); t=".machine_readable/descriptiles/ECOSYSTEM.deed"
+  printf '%s\n' "$GOOD_DEED" > "$r/$t"; git -C "$r" add -A; git -C "$r" commit -qm deed
+  git -C "$r" update-index "--$mode" -- "$t"; rm -f "$r/$t"
+  run "$r"
+  check "$mode target: refused, exit 2" 2 "$RC"
+  check "$mode target: nothing created or staged" "|" "$(test -e "$r/$t" && echo present)|$(staged "$r")"
+  check "$mode target: the reason names the index" 1 "$(jq '[.refused[] | select(.reasons[0]|contains("already tracked"))] | length' "$REPORT/a2ml-report.json")"
+done
+
 echo "fix-a2ml-via-kyx-test: $pass passed, $fail failed"
 if [[ "$fail" -eq 0 ]]; then VERDICT=1; exit 0; fi
 VERDICT=1; exit 1
