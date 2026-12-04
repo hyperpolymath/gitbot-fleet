@@ -412,7 +412,10 @@ impl BannedPattern {
     }
 }
 
-/// Banned file patterns (CCCP language policy)
+/// Banned file patterns (CCCP language policy).
+///
+/// JS policy is Bun > Deno > pnpm: only Node.js and yarn are banned, so
+/// `pnpm-lock.yaml` is allowed and is deliberately absent from this list.
 pub const BANNED_PATTERNS: &[BannedPattern] = &[
     BannedPattern {
         name: ".bot_directives",
@@ -427,7 +430,7 @@ pub const BANNED_PATTERNS: &[BannedPattern] = &[
     },
     BannedPattern {
         name: "package-lock.json",
-        description: "npm lock file (use Deno)",
+        description: "npm lock file (Node.js is banned; use Bun with package.json + bun.lock)",
         category: CheckCategory::LanguagePolicy,
         severity: (
             Severity::Optional,
@@ -438,18 +441,7 @@ pub const BANNED_PATTERNS: &[BannedPattern] = &[
     },
     BannedPattern {
         name: "yarn.lock",
-        description: "Yarn lock file (use Deno)",
-        category: CheckCategory::LanguagePolicy,
-        severity: (
-            Severity::Optional,
-            Severity::Recommended,
-            Severity::Required,
-            Severity::Required,
-        ),
-    },
-    BannedPattern {
-        name: "pnpm-lock.yaml",
-        description: "pnpm lock file (use Deno)",
+        description: "Yarn lock file (yarn is banned; use Bun with package.json + bun.lock)",
         category: CheckCategory::LanguagePolicy,
         severity: (
             Severity::Optional,
@@ -460,7 +452,7 @@ pub const BANNED_PATTERNS: &[BannedPattern] = &[
     },
     BannedPattern {
         name: "bun.lockb",
-        description: "Bun lock file (use Deno)",
+        description: "Legacy binary Bun lock file (use the text bun.lock)",
         category: CheckCategory::LanguagePolicy,
         severity: (
             Severity::Optional,
