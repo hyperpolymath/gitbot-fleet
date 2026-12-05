@@ -131,6 +131,11 @@ fn exit_0_without_a_valid_report_is_not_a_run() {
 /// `assail` prints REAL, `assay` writes `ASSAY_JSON` to its `-o` path,
 /// `--version` and `diagnostics` answer.
 fn full_stub_body(assay_json: &str) -> String {
+    stub_body_with_report(assay_json, REAL)
+}
+
+/// As `full_stub_body`, but `assail` prints `report` instead of REAL.
+fn stub_body_with_report(assay_json: &str, report: &str) -> String {
     format!(
         r#"case "$1" in
   --version) echo "panic-attack 2.5.5" ;;
@@ -143,7 +148,7 @@ fn full_stub_body(assay_json: &str) -> String {
 J
     ;;
   *) cat <<'J'
-{REAL}
+{report}
 J
     ;;
 esac
@@ -749,4 +754,56 @@ fn staggered_pipe_holders_share_one_deadline() {
         "two staggered reads must finish within one deadline, took {took:?}"
     );
     assert!(!o.status.success());
+}
+
+/// One weak point at each panic-attack severity level.
+const ALL_LEVELS: &str = r#"Running assail analysis on: .
+{"program_path":"/t","language":"rust","statistics":{"total_lines":40},"weak_points":[
+{"category":"UnsafeCode","location":"a.rs:1","severity":"Critical","description":"c"},
+{"category":"UnsafeCode","location":"a.rs:2","severity":"High","description":"h"},
+{"category":"UnsafeCode","location":"a.rs:3","severity":"Medium","description":"m"},
+{"category":"UnsafeCode","location":"a.rs:4","severity":"Low","description":"l"}]}"#;
+
+/// `panicbot --format json scan` reports panic-attack's own severity word, so
+/// the verdict grid grades panicbot's row exactly as it grades the direct
+/// panic-attack row. Before this, panicbot printed the fleet word (`error` for
+/// a Critical), which the grid reads as `high`: every finding read one level
+/// milder, though both rows ran the same panic-attack revision.
+#[test]
+fn json_scan_reports_panic_attack_severity_at_every_level() {
+    let bin = TempDir::new().unwrap();
+    stub(bin.path(), &stub_body_with_report(ASSAY_NONE, ALL_LEVELS));
+    let tree = TempDir::new().unwrap();
+    fs::write(tree.path().join("a.rs"), "fn main() {}\n").unwrap();
+
+    let o = scan(bin.path(), tree.path());
+    // A Critical blocks release (fleet `error`), so exit 1 with a findings array.
+    assert_eq!(
+        o.status.code(),
+        Some(1),
+        "stderr: {}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    let v: serde_json::Value = serde_json::from_slice(&o.stdout).expect("a findings array");
+    let mut got: Vec<(u64, &str, &str)> = v
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| f["rule_id"].as_str().unwrap().starts_with("PA"))
+        .map(|f| {
+            (
+                f["line"].as_u64().unwrap(),
+                f["severity"].as_str().unwrap(),
+                f["fleet_severity"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    got.sort();
+    let want = vec![
+        (1, "critical", "error"),
+        (2, "high", "warning"),
+        (3, "medium", "info"),
+        (4, "low", "suggestion"),
+    ];
+    assert_eq!(got, want, "{v}");
 }

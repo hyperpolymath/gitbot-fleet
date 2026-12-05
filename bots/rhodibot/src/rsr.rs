@@ -4,11 +4,13 @@
 //!
 //! Supports policy packs and opt-in severity levels for flexible compliance.
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
+use crate::canon::a2ml;
 use crate::config::Config;
+use crate::deed::{Deed, DocFormat};
 use crate::github::GitHubClient;
 
 /// Severity levels for compliance checks
@@ -124,6 +126,73 @@ pub async fn check_path_exists(
     (false, def.name.to_string())
 }
 
+/// Points for the chora deed check, as the manifest it replaced carried.
+const CHORA_DEED_POINTS: u8 = 3;
+
+/// `CONTRIBUTING` or `CODE_OF_CONDUCT` when this check is one of the two
+/// community documents whose spelling (`.adoc` or `.md`) is toggleable.
+fn community_stem(name: &str) -> Option<&str> {
+    name.strip_suffix(".adoc")
+        .filter(|stem| matches!(*stem, "CONTRIBUTING" | "CODE_OF_CONDUCT" | "SECURITY"))
+}
+
+/// The spellings to look for, the first being the one a report names.
+///
+/// Every accepted spelling is always looked for, so a repository is never
+/// reported missing a file it has in the other form. For the two community
+/// documents the repository's own preference (from its bot directive, default
+/// `.adoc`) goes first; it changes the wording of a finding, not whether there
+/// is one.
+pub fn candidates_for(def: &CheckDef, format: DocFormat) -> Vec<String> {
+    let mut all: Vec<String> = std::iter::once(def.name)
+        .chain(def.alternates.iter().copied())
+        .map(str::to_string)
+        .collect();
+    if let Some(stem) = community_stem(def.name) {
+        let preferred = format!("{stem}.{}", format.extension());
+        if let Some(at) = all.iter().position(|name| *name == preferred) {
+            let name = all.remove(at);
+            all.insert(0, name);
+        }
+    }
+    all
+}
+
+/// Whether any of the candidate paths exists, and which one.
+pub async fn check_candidates_exist(
+    client: &GitHubClient,
+    owner: &str,
+    repo: &str,
+    candidates: &[String],
+) -> (bool, String) {
+    for candidate in candidates {
+        if client.file_exists(owner, repo, candidate).await {
+            return (true, candidate.clone());
+        }
+    }
+    (false, candidates[0].clone())
+}
+
+/// The name of the priority-1 check for retired `.a2ml` files.
+pub const A2ML_CHECK: &str = "no-*.a2ml";
+
+/// A tracked path as it may be shown in Markdown check output: control
+/// characters (a newline could forge a check row) are escaped, then the
+/// Markdown metacharacters [`crate::sanitize::sanitize_markdown`] covers.
+pub fn display_path(path: &str) -> String {
+    let flat: String = path
+        .chars()
+        .flat_map(|c| -> Box<dyn Iterator<Item = char>> {
+            if c.is_control() {
+                Box::new(c.escape_debug())
+            } else {
+                Box::new(std::iter::once(c))
+            }
+        })
+        .collect();
+    crate::sanitize::sanitize_markdown(&flat)
+}
+
 /// Required files for RSR compliance with policy-based severity
 pub const REQUIRED_FILES: &[CheckDef] = &[
     // NOTE ON THE 2026-09-18 REVISION
@@ -223,64 +292,10 @@ pub const REQUIRED_FILES: &[CheckDef] = &[
             Severity::Required,
         ),
     },
-    CheckDef {
-        // The machine-readable manifest the estate actually ships: 261/269.
-        // The .scm state files below reached 1/269 and their .a2ml spelling
-        // 13/269, so neither is a fair Required check on its own.
-        name: "0-AI-MANIFEST.a2ml",
-        alternates: &[
-            ".machine_readable/STATE.a2ml",
-            ".machine_readable/STATE.scm",
-        ],
-        description: "Machine-readable manifest at the repository root",
-        category: CheckCategory::Structure,
-        points: 3,
-        severity: (
-            Severity::Optional,
-            Severity::Recommended,
-            Severity::Required,
-            Severity::Required,
-        ),
-    },
-    CheckDef {
-        name: ".machine_readable/STATE.a2ml",
-        alternates: &[".machine_readable/STATE.scm"],
-        description: "Project state file in canonical machine-readable location",
-        category: CheckCategory::Structure,
-        points: 3,
-        severity: (
-            Severity::Optional,
-            Severity::Optional,
-            Severity::Recommended,
-            Severity::Required,
-        ),
-    },
-    CheckDef {
-        name: ".machine_readable/META.a2ml",
-        alternates: &[".machine_readable/META.scm"],
-        description: "Meta information in canonical machine-readable location",
-        category: CheckCategory::Structure,
-        points: 3,
-        severity: (
-            Severity::Optional,
-            Severity::Optional,
-            Severity::Recommended,
-            Severity::Required,
-        ),
-    },
-    CheckDef {
-        name: ".machine_readable/ECOSYSTEM.a2ml",
-        alternates: &[".machine_readable/ECOSYSTEM.scm"],
-        description: "Ecosystem position in canonical machine-readable location",
-        category: CheckCategory::Structure,
-        points: 3,
-        severity: (
-            Severity::Optional,
-            Severity::Optional,
-            Severity::Recommended,
-            Severity::Required,
-        ),
-    },
+    // The machine-readable repo facts (manifest, state, meta, ecosystem, ...)
+    // are clauses of the chora deed, not files. They are checked by the chora
+    // deed check in `check_compliance_with_policy`; no `.a2ml` or `.scm` file is
+    // demanded here.
     // Additional RSR template files
     CheckDef {
         name: ".editorconfig",
@@ -337,19 +352,9 @@ pub const REQUIRED_FILES: &[CheckDef] = &[
             Severity::Required,
         ),
     },
-    CheckDef {
-        name: ".machine_readable/bot_directives",
-        alternates: &[],
-        description: "Bot directives directory in canonical machine-readable location",
-        category: CheckCategory::Structure,
-        points: 2,
-        severity: (
-            Severity::Optional,
-            Severity::Optional,
-            Severity::Recommended,
-            Severity::Required,
-        ),
-    },
+    // RSR-015 (.machine_readable/bot_directives/) is retired: its files were
+    // .a2ml, and the bot directives are the chora deed's (bot-directives ...)
+    // clause now. Requiring the directory demanded a retired form.
     CheckDef {
         // Entered the template 2026-08-26; 59/269 as of 2026-09-18. Either
         // canonical spelling is accepted (see check-root-shape.sh).
@@ -411,7 +416,7 @@ impl BannedPattern {
 pub const BANNED_PATTERNS: &[BannedPattern] = &[
     BannedPattern {
         name: ".bot_directives",
-        description: "Legacy bot directives directory at repo root (use .machine_readable/bot_directives)",
+        description: "Legacy bot directives directory at repo root (use the chora deed's (bot-directives ...) clause)",
         category: CheckCategory::Structure,
         severity: (
             Severity::Optional,
@@ -515,6 +520,10 @@ pub struct ComplianceReport {
     pub required_passed: bool,
     pub checks: Vec<Check>,
     pub summary: String,
+    /// Every retired `.a2ml` path the priority-1 check found, raw and in tree
+    /// order, so the fleet gets one finding per file rather than a wildcard.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub retired_a2ml: Vec<String>,
 }
 
 /// Individual compliance check
@@ -574,20 +583,46 @@ pub async fn check_compliance(
     owner: &str,
     repo: &str,
 ) -> Result<ComplianceReport> {
+    check_compliance_at(config, owner, repo, None).await
+}
+
+/// Check repository compliance, scanning the tree at `reference` (a commit SHA
+/// or ref) for retired `.a2ml` files instead of the default branch. A push or
+/// pull-request check passes the head it reports on, so a PR that adds an
+/// `.a2ml` file fails and one that removes the last of them passes.
+pub async fn check_compliance_at(
+    config: &Config,
+    owner: &str,
+    repo: &str,
+    reference: Option<&str>,
+) -> Result<ComplianceReport> {
     let client = GitHubClient::new(config);
 
     // Load repo-specific configuration
     let repo_config = load_repo_config(&client, owner, repo).await;
 
-    check_compliance_with_policy(config, owner, repo, &repo_config).await
+    check_compliance_with_policy_at(config, owner, repo, &repo_config, reference).await
 }
 
-/// Check repository compliance with a specific policy configuration
+/// Check repository compliance with a specific policy configuration, scanning
+/// the default branch for retired `.a2ml` files.
 pub async fn check_compliance_with_policy(
     config: &Config,
     owner: &str,
     repo: &str,
     repo_config: &RepoConfig,
+) -> Result<ComplianceReport> {
+    check_compliance_with_policy_at(config, owner, repo, repo_config, None).await
+}
+
+/// [`check_compliance_with_policy`], scanning the tree at `reference` (the
+/// default branch when `None`) for retired `.a2ml` files.
+pub async fn check_compliance_with_policy_at(
+    config: &Config,
+    owner: &str,
+    repo: &str,
+    repo_config: &RepoConfig,
+    reference: Option<&str>,
 ) -> Result<ComplianceReport> {
     let client = GitHubClient::new(config);
     let policy = repo_config.policy;
@@ -596,13 +631,81 @@ pub async fn check_compliance_with_policy(
     let mut total_score = 0u8;
     let mut max_score = 0u8;
     let mut required_passed = true;
+    let mut retired_a2ml: Vec<String> = Vec::new();
+
+    // The chora deed holds the repo facts and the bot directives. A deed that
+    // is present but does not read is an error, not "no directives".
+    let chora_name = format!("{repo}_chora.deed");
+    let chora_text = client
+        .get_file_content_if_present(owner, repo, &chora_name)
+        .await?;
+    let deed = chora_text
+        .as_deref()
+        .map(Deed::parse)
+        .transpose()
+        .with_context(|| format!("{chora_name} does not read as an s-expression"))?;
+    let doc_format = DocFormat::from_deed(deed.as_ref())?;
+
+    // The chora deed is required in place of the retired `.a2ml` files.
+    // Whether it conforms is `deed_lint.js`'s question (standards CI), not
+    // this check's.
+    {
+        let severity = repo_config
+            .severity_overrides
+            .get(&chora_name)
+            .copied()
+            .unwrap_or(match policy {
+                PolicyPack::Minimal => Severity::Optional,
+                PolicyPack::Standard | PolicyPack::Custom => Severity::Recommended,
+                PolicyPack::Strict | PolicyPack::Enterprise => Severity::Required,
+            });
+        let present = deed.is_some();
+        let counted = severity != Severity::Optional && !repo_config.skip.contains(&chora_name);
+        let points = if counted { CHORA_DEED_POINTS } else { 0 };
+        if counted {
+            max_score += points;
+        }
+        let status = match (present, severity) {
+            (true, _) => CheckStatus::Pass,
+            (false, Severity::Required) if counted => {
+                required_passed = false;
+                CheckStatus::Fail
+            }
+            (false, Severity::Recommended) if counted => CheckStatus::Warn,
+            (false, _) => CheckStatus::Skip,
+        };
+        if present && counted {
+            total_score += points;
+        }
+        checks.push(Check {
+            name: chora_name.clone(),
+            category: CheckCategory::Structure,
+            severity,
+            status,
+            points: if present { points } else { 0 },
+            max_points: points,
+            message: if present {
+                format!("Chora deed (repo facts and bot directives) found at {chora_name}")
+            } else {
+                format!(
+                    "Chora deed (repo facts and bot directives) missing - expected at {chora_name}"
+                )
+            },
+        });
+    }
 
     // Check required files
     for check_def in REQUIRED_FILES {
+        // The spellings to look for, the repository's preferred one first.
+        let candidates = candidates_for(check_def, doc_format);
+        let expected_name = candidates[0].clone();
+
         // Skip if explicitly configured to skip
-        if repo_config.skip.contains(&check_def.name.to_string()) {
+        if repo_config.skip.contains(&check_def.name.to_string())
+            || repo_config.skip.contains(&expected_name)
+        {
             checks.push(Check {
-                name: check_def.name.to_string(),
+                name: expected_name.clone(),
                 category: check_def.category,
                 severity: Severity::Optional,
                 status: CheckStatus::Skip,
@@ -617,14 +720,16 @@ pub async fn check_compliance_with_policy(
         let severity = repo_config
             .severity_overrides
             .get(check_def.name)
+            .or_else(|| repo_config.severity_overrides.get(&expected_name))
             .copied()
             .unwrap_or_else(|| check_def.severity_for(policy));
 
         // Skip optional checks in scoring
         if severity == Severity::Optional {
-            let (exists, found_at) = check_path_exists(&client, owner, repo, check_def).await;
+            let (exists, found_at) =
+                check_candidates_exist(&client, owner, repo, &candidates).await;
             checks.push(Check {
-                name: check_def.name.to_string(),
+                name: expected_name.clone(),
                 category: check_def.category,
                 severity,
                 status: if exists {
@@ -644,17 +749,20 @@ pub async fn check_compliance_with_policy(
         }
 
         max_score += check_def.points;
-        let (exists, found_at) = check_path_exists(&client, owner, repo, check_def).await;
-        let accepted = if check_def.alternates.is_empty() {
+        let (exists, found_at) = check_candidates_exist(&client, owner, repo, &candidates).await;
+        let accepted = if candidates.len() < 2 {
             String::new()
+        } else if community_stem(check_def.name).is_some() {
+            // Either spelling satisfies it; neither is required as well.
+            format!(" (or {})", candidates[1..].join(", "))
         } else {
-            format!(" (or, historically: {})", check_def.alternates.join(", "))
+            format!(" (or, historically: {})", candidates[1..].join(", "))
         };
 
         if exists {
             total_score += check_def.points;
             checks.push(Check {
-                name: check_def.name.to_string(),
+                name: expected_name.clone(),
                 category: check_def.category,
                 severity,
                 status: CheckStatus::Pass,
@@ -673,7 +781,7 @@ pub async fn check_compliance_with_policy(
             };
 
             checks.push(Check {
-                name: check_def.name.to_string(),
+                name: expected_name.clone(),
                 category: check_def.category,
                 severity,
                 status,
@@ -681,7 +789,7 @@ pub async fn check_compliance_with_policy(
                 max_points: check_def.points,
                 message: format!(
                     "{} missing - expected at {}{}",
-                    check_def.description, check_def.name, accepted
+                    check_def.description, expected_name, accepted
                 ),
             });
         }
@@ -719,6 +827,64 @@ pub async fn check_compliance_with_policy(
                 points: 0,
                 max_points: 0,
                 message: format!("{} detected - policy violation", banned.description),
+            });
+        }
+    }
+
+    // Priority 1: any `.a2ml` file anywhere in the tree. A2ML is retired (D99,
+    // D269c, D312, D313), so this is Required in every policy pack and a repo
+    // config can neither skip nor downgrade it. The tree scanned is the one at
+    // `reference` (the head a push or PR check reports on), else the default
+    // branch. A tree that cannot be listed FAILS the check, closed: an
+    // unknowable answer to a P1 question is not a pass.
+    let listing = match reference {
+        Some(reference) => client.tree_paths_at(owner, repo, reference).await,
+        None => client.tree_paths(owner, repo).await,
+    };
+    match listing {
+        Ok(paths) => {
+            retired_a2ml = paths.into_iter().filter(|p| a2ml::is_a2ml(p)).collect();
+            let found = &retired_a2ml;
+            if !found.is_empty() {
+                required_passed = false;
+                // A path is contributor-controlled and this message is rendered
+                // as Markdown in the check run: show it escaped, match it raw.
+                let shown: Vec<String> = found.iter().take(10).map(|p| display_path(p)).collect();
+                let more = found.len().saturating_sub(shown.len());
+                checks.push(Check {
+                    name: A2ML_CHECK.to_string(),
+                    category: CheckCategory::Structure,
+                    severity: Severity::Required,
+                    status: CheckStatus::Fail,
+                    points: 0,
+                    max_points: 0,
+                    message: format!(
+                        "P1: {} retired .a2ml file(s) present: {}{} - A2ML is retired; convert \
+                         with kyX (D313), never by hand",
+                        found.len(),
+                        shown.join(", "),
+                        if more > 0 {
+                            format!(" (+{more} more)")
+                        } else {
+                            String::new()
+                        }
+                    ),
+                });
+            }
+        }
+        Err(error) => {
+            required_passed = false;
+            checks.push(Check {
+                name: A2ML_CHECK.to_string(),
+                category: CheckCategory::Structure,
+                severity: Severity::Required,
+                status: CheckStatus::Fail,
+                points: 0,
+                max_points: 0,
+                message: format!(
+                    "could not list the tree to look for .a2ml files, so the P1 check fails \
+                     closed: {error}"
+                ),
             });
         }
     }
@@ -1002,6 +1168,7 @@ pub async fn check_compliance_with_policy(
         required_passed,
         checks,
         summary,
+        retired_a2ml,
     })
 }
 

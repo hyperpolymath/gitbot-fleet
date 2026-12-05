@@ -45,8 +45,8 @@ impl Analyzer for MachineAnalyzer {
         // Check for robots.txt
         self.check_robots_txt(path, &mut result);
 
-        // Check for .machine_readable/ directory
-        self.check_machine_readable_dir(path, &mut result);
+        // Check the repo deed (<repo>_chora.deed): where repo facts live
+        self.check_chora_deed(path, &mut result);
 
         result.duration_ms = start.elapsed().as_millis() as u64;
         Ok(result)
@@ -57,87 +57,6 @@ impl Analyzer for MachineAnalyzer {
 
         for finding in findings {
             match finding.id.as_str() {
-                "MACH-006" => {
-                    // Create missing .machine_readable/ directory structure
-                    let mr_dir = path.join(".machine_readable");
-                    if !mr_dir.exists() {
-                        std::fs::create_dir_all(&mr_dir)?;
-                        fixes.push(format!(
-                            "Created .machine_readable/ directory at {}",
-                            mr_dir.display()
-                        ));
-                    }
-
-                    // Generate template SCM files
-                    let repo_name = path
-                        .file_name()
-                        .and_then(|n| n.to_str())
-                        .unwrap_or("project");
-
-                    let state_path = mr_dir.join("STATE.scm");
-                    if !state_path.exists() {
-                        let state_content = format!(
-                            ";; SPDX-License-Identifier: MPL-2.0\n\
-                            ;; STATE.scm - Project state for {name}\n\n\
-                            (state\n\
-                            \x20 (metadata\n\
-                            \x20   (version \"0.1.0\")\n\
-                            \x20   (schema-version \"1.0\")\n\
-                            \x20   (created \"TODO\")\n\
-                            \x20   (updated \"TODO\")\n\
-                            \x20   (project \"{name}\")\n\
-                            \x20   (repo \"hyperpolymath/{name}\"))\n\n\
-                            \x20 (project-context\n\
-                            \x20   (name \"{name}\")\n\
-                            \x20   (tagline \"TODO: Add tagline\")\n\
-                            \x20   (tech-stack (\"TODO\"))))\n",
-                            name = repo_name
-                        );
-                        std::fs::write(&state_path, state_content)?;
-                        fixes.push(format!(
-                            "Generated STATE.scm template at {}",
-                            state_path.display()
-                        ));
-                    }
-
-                    let meta_path = mr_dir.join("META.scm");
-                    if !meta_path.exists() {
-                        let meta_content = format!(
-                            ";; SPDX-License-Identifier: MPL-2.0\n\
-                            ;; META.scm - Meta information for {name}\n\n\
-                            (meta\n\
-                            \x20 (architecture-decisions ())\n\
-                            \x20 (development-practices ())\n\
-                            \x20 (design-rationale ()))\n",
-                            name = repo_name
-                        );
-                        std::fs::write(&meta_path, meta_content)?;
-                        fixes.push(format!(
-                            "Generated META.scm template at {}",
-                            meta_path.display()
-                        ));
-                    }
-
-                    let ecosystem_path = mr_dir.join("ECOSYSTEM.scm");
-                    if !ecosystem_path.exists() {
-                        let eco_content = format!(
-                            ";; SPDX-License-Identifier: MPL-2.0\n\
-                            ;; ECOSYSTEM.scm - Ecosystem context for {name}\n\n\
-                            (ecosystem\n\
-                            \x20 (version \"1.0\")\n\
-                            \x20 (name \"{name}\")\n\
-                            \x20 (type \"application\")\n\
-                            \x20 (purpose \"TODO\")\n\
-                            \x20 (related-projects ()))\n",
-                            name = repo_name
-                        );
-                        std::fs::write(&ecosystem_path, eco_content)?;
-                        fixes.push(format!(
-                            "Generated ECOSYSTEM.scm template at {}",
-                            ecosystem_path.display()
-                        ));
-                    }
-                }
                 "MACH-003" => {
                     // Add structured data (schema.org JSON-LD) template
                     if let Some(ref file) = finding.file {
@@ -170,10 +89,7 @@ impl Analyzer for MachineAnalyzer {
                         let content =
                             "# robots.txt for repository documentation\nUser-agent: *\nAllow: /\n\nSitemap: TODO\n";
                         std::fs::write(&robots_path, content)?;
-                        fixes.push(format!(
-                            "Created robots.txt at {}",
-                            robots_path.display()
-                        ));
+                        fixes.push(format!("Created robots.txt at {}", robots_path.display()));
                     }
                 }
                 _ => {}
@@ -202,7 +118,15 @@ impl MachineAnalyzer {
                 result.files_checked += 1;
 
                 if let Ok(content) = std::fs::read_to_string(entry.path()) {
-                    if let Err(e) = serde_json::from_str::<serde_json::Value>(&content) {
+                    // .devcontainer/*.json and .vscode/*.json are JSONC (comments and
+                    // trailing commas) because the tools that read them demand it; the
+                    // estate JSON policy carves them out. Parse them as JSONC.
+                    let parsed = if is_tool_demanded_jsonc(path, entry.path()) {
+                        serde_json::from_str::<serde_json::Value>(&strip_jsonc(&content))
+                    } else {
+                        serde_json::from_str::<serde_json::Value>(&content)
+                    };
+                    if let Err(e) = parsed {
                         result.add(
                             Finding::new(
                                 "MACH-001",
@@ -268,7 +192,8 @@ impl MachineAnalyzer {
 
                 if let Ok(content) = std::fs::read_to_string(entry.path()) {
                     let has_json_ld = content.contains("application/ld+json");
-                    let has_microdata = content.contains("itemscope") || content.contains("itemprop");
+                    let has_microdata =
+                        content.contains("itemscope") || content.contains("itemprop");
                     let has_schema_org = content.contains("schema.org");
 
                     if !has_json_ld && !has_microdata && config.machine.require_schema_org {
@@ -280,15 +205,20 @@ impl MachineAnalyzer {
                                 "HTML file has no structured data (JSON-LD or microdata).",
                             )
                             .with_file(entry.path().to_path_buf())
-                            .with_suggestion("Add schema.org structured data for better machine readability"),
+                            .with_suggestion(
+                                "Add schema.org structured data for better machine readability",
+                            ),
                         );
                     }
 
                     if has_json_ld {
                         // Try to validate JSON-LD
-                        if let Some(json_ld_start) = content.find("<script type=\"application/ld+json\">") {
+                        if let Some(json_ld_start) =
+                            content.find("<script type=\"application/ld+json\">")
+                        {
                             if let Some(json_ld_end) = content[json_ld_start..].find("</script>") {
-                                let json_ld = &content[json_ld_start + 36..json_ld_start + json_ld_end];
+                                let json_ld =
+                                    &content[json_ld_start + 36..json_ld_start + json_ld_end];
                                 if serde_json::from_str::<serde_json::Value>(json_ld).is_err() {
                                     result.add(
                                         Finding::new(
@@ -333,46 +263,161 @@ impl MachineAnalyzer {
         }
     }
 
-    fn check_machine_readable_dir(&self, path: &Path, result: &mut AnalysisResult) {
-        let mr_dir = path.join(".machine_readable");
-
-        if !mr_dir.exists() {
-            result.add(
+    /// The repo's machine-readable facts live in its one `<repo>_chora.deed`
+    /// at the root (D312), read through `gitbot-deed-reader`.
+    ///
+    /// - MACH-008 (warning): no chora deed.
+    /// - MACH-009 (error): more than one, unreadable, unparseable, or not a
+    ///   `repo-deed`.
+    ///
+    /// Retired: MACH-006 (missing `.machine_readable/` directory; a repo whose
+    /// facts are all in its chora deed needs none) and MACH-007 (missing
+    /// STATE/META/ECOSYSTEM `.scm`; those are deed clauses now). Neither is
+    /// auto-fixable: the deed is owner-authored and bots never write one.
+    fn check_chora_deed(&self, path: &Path, result: &mut AnalysisResult) {
+        match deed_reader::load_chora(path) {
+            Ok(Some(chora)) => {
+                result.files_checked += 1;
+                debug!("read {}", chora.path.display());
+            }
+            Ok(None) => result.add(
                 Finding::new(
-                    "MACH-006",
-                    "Missing .machine_readable/ directory",
+                    "MACH-008",
+                    "Missing chora deed",
                     Severity::Warning,
-                    "No .machine_readable/ directory found. SCM files (STATE.scm, META.scm, ECOSYSTEM.scm) should be placed here.",
+                    "No <repo>_chora.deed at the repository root: the repo's machine-readable \
+                     facts (identity, state, meta, ecosystem, agentic, playbook) are its clauses (D312).",
                 )
-                .fixable()
-                .with_file(mr_dir.clone())
-                .with_suggestion("Create .machine_readable/ directory with STATE.scm, META.scm, ECOSYSTEM.scm"),
-            );
-            return;
-        }
-
-        result.files_checked += 1;
-
-        // Check for required SCM files
-        let required_scm = ["STATE.scm", "META.scm", "ECOSYSTEM.scm"];
-        for scm_file in &required_scm {
-            // Check both direct path and 6scm subdirectory
-            let direct_path = mr_dir.join(scm_file);
-            let sub_path = mr_dir.join("6scm").join(scm_file);
-            if !direct_path.exists() && !sub_path.exists() {
-                result.add(
-                    Finding::new(
-                        "MACH-007",
-                        &format!("Missing {}", scm_file),
-                        Severity::Info,
-                        &format!("{} not found in .machine_readable/ directory.", scm_file),
-                    )
-                    .with_file(mr_dir.join(scm_file))
-                    .with_suggestion(&format!("Add {} to .machine_readable/", scm_file)),
+                .with_file(path.to_path_buf())
+                .with_suggestion(
+                    "Mint the deed from rsr-template-repo's model (rsr-template-repo_chora.deed)",
+                ),
+            ),
+            Err(e) => {
+                let mut f = Finding::new(
+                    "MACH-009",
+                    "Chora deed cannot be read",
+                    Severity::Error,
+                    &e.to_string(),
+                )
+                .with_file(path.to_path_buf())
+                .with_suggestion(
+                    "Check it with standards' `bun 1-formats/deed/tools/deed_lint.js FILE`",
                 );
+                match &e {
+                    deed_reader::ChoraError::Parse(p, de) => {
+                        f = f.with_file(p.clone()).with_line(de.line);
+                    }
+                    deed_reader::ChoraError::Io(p, _) | deed_reader::ChoraError::WrongHead(p, _) => {
+                        f = f.with_file(p.clone());
+                    }
+                    // Several deeds: no single offender, the directory stands.
+                    deed_reader::ChoraError::Multiple(_) => {}
+                }
+                result.add(f);
             }
         }
     }
+}
+
+/// True for JSON files whose consumer demands JSONC: anything under a
+/// `.devcontainer/` or `.vscode/` directory of the repository. Only the
+/// repo-relative components count: a checkout that itself lives under a
+/// `.vscode/` or `.devcontainer/` ancestor does not make every JSON JSONC.
+fn is_tool_demanded_jsonc(root: &Path, path: &Path) -> bool {
+    let Ok(rel) = path.strip_prefix(root) else {
+        return false;
+    };
+    rel.parent().is_some_and(|dir| {
+        dir.components()
+            .any(|c| c.as_os_str() == ".devcontainer" || c.as_os_str() == ".vscode")
+    })
+}
+
+/// Reduce JSONC to JSON: drop a BOM, `//` and `/* */` comments and trailing
+/// commas, leaving string contents untouched.
+fn strip_jsonc(src: &str) -> String {
+    let src = src.strip_prefix('\u{feff}').unwrap_or(src);
+    let chars: Vec<char> = src.chars().collect();
+    let mut out = String::with_capacity(src.len());
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if c == '"' {
+            out.push(c);
+            i += 1;
+            while i < chars.len() {
+                out.push(chars[i]);
+                if chars[i] == '\\' && i + 1 < chars.len() {
+                    out.push(chars[i + 1]);
+                    i += 2;
+                    continue;
+                }
+                if chars[i] == '"' {
+                    i += 1;
+                    break;
+                }
+                i += 1;
+            }
+        } else if c == '/' && chars.get(i + 1) == Some(&'/') {
+            while i < chars.len() && chars[i] != '\n' {
+                i += 1;
+            }
+        } else if c == '/' && chars.get(i + 1) == Some(&'*') {
+            let start = i;
+            i += 2;
+            while i + 1 < chars.len() && !(chars[i] == '*' && chars[i + 1] == '/') {
+                i += 1;
+            }
+            if i + 1 < chars.len() {
+                // A comment is whitespace, not nothing: `1/*c*/2` must not
+                // fuse into `12`. Newlines inside it are kept (line numbers).
+                out.push(' ');
+                out.extend(chars[start..i].iter().filter(|c| **c == '\n'));
+                i += 2;
+            } else {
+                // Unterminated block comment: keep the text so parsing fails.
+                out.extend(&chars[start..]);
+                i = chars.len();
+            }
+        } else {
+            out.push(c);
+            i += 1;
+        }
+    }
+    // Trailing commas: a comma whose next non-space char closes a container.
+    let b: Vec<char> = out.chars().collect();
+    let mut res = String::with_capacity(b.len());
+    let mut in_str = false;
+    let mut j = 0;
+    while j < b.len() {
+        let c = b[j];
+        if in_str {
+            res.push(c);
+            if c == '\\' && j + 1 < b.len() {
+                res.push(b[j + 1]);
+                j += 1;
+            } else if c == '"' {
+                in_str = false;
+            }
+        } else if c == '"' {
+            in_str = true;
+            res.push(c);
+        } else if c == ',' {
+            let next = b[j + 1..].iter().find(|x| !x.is_whitespace());
+            // Only a comma after a completed member or element is trailing;
+            // `{,}`, `[,]` and `,,` stay so the parse fails.
+            let prev = res.chars().rev().find(|x| !x.is_whitespace());
+            let after_value = !matches!(prev, None | Some('{' | '[' | ',' | ':'));
+            if !(after_value && matches!(next, Some('}') | Some(']'))) {
+                res.push(c);
+            }
+        } else {
+            res.push(c);
+        }
+        j += 1;
+    }
+    res
 }
 
 #[cfg(test)]
@@ -399,12 +444,12 @@ mod tests {
             "name: test\nversion: 1.0.0\n",
         )
         .unwrap();
-        // Create .machine_readable/ with SCM files
-        let mr_dir = dir.path().join(".machine_readable");
-        std::fs::create_dir_all(&mr_dir).unwrap();
-        std::fs::write(mr_dir.join("STATE.scm"), "(state)").unwrap();
-        std::fs::write(mr_dir.join("META.scm"), "(meta)").unwrap();
-        std::fs::write(mr_dir.join("ECOSYSTEM.scm"), "(ecosystem)").unwrap();
+        // The repo's machine-readable facts: its chora deed at the root.
+        std::fs::write(
+            dir.path().join("test_chora.deed"),
+            ";; SPDX-License-Identifier: MPL-2.0\n(repo-deed :canonical-name \"test\" (status :phase beta))\n",
+        )
+        .unwrap();
         // Create robots.txt
         std::fs::write(dir.path().join("robots.txt"), "User-agent: *\nAllow: /\n").unwrap();
 
@@ -430,11 +475,7 @@ mod tests {
         let result = analyzer.analyze(dir.path(), &config).unwrap();
 
         assert!(result.has_errors(), "Invalid JSON should produce errors");
-        let error_ids: Vec<&str> = result
-            .errors()
-            .iter()
-            .map(|f| f.id.as_str())
-            .collect();
+        let error_ids: Vec<&str> = result.errors().iter().map(|f| f.id.as_str()).collect();
         assert!(
             error_ids.contains(&"MACH-001"),
             "Should report MACH-001 for invalid JSON"
@@ -442,60 +483,226 @@ mod tests {
     }
 
     #[test]
-    fn test_missing_machine_readable_dir() {
+    fn test_missing_chora_deed() {
         let dir = TempDir::new().unwrap();
-        // No .machine_readable/ directory
-
-        let analyzer = MachineAnalyzer::default();
-        let config = default_config();
-        let result = analyzer.analyze(dir.path(), &config).unwrap();
-
-        let ids: Vec<&str> = result
-            .findings
-            .iter()
-            .map(|f| f.id.as_str())
-            .collect();
-        assert!(
-            ids.contains(&"MACH-006"),
-            "Should report MACH-006 for missing .machine_readable/"
-        );
+        let ids = ids(dir.path());
+        assert!(ids.contains(&"MACH-008".to_string()), "{ids:?}");
     }
 
     #[test]
-    fn test_fix_creates_machine_readable_structure() {
+    fn mach_008_is_not_auto_fixable_and_fix_creates_nothing() {
         let dir = TempDir::new().unwrap();
-
         let analyzer = MachineAnalyzer::default();
         let config = default_config();
+        let result = analyzer.analyze(dir.path(), &config).unwrap();
+        let f = result.findings.iter().find(|f| f.id == "MACH-008").unwrap();
+        assert!(
+            !f.fixable,
+            "the deed is owner-authored; bots never write one"
+        );
+        let fixes = analyzer
+            .fix(dir.path(), &config, std::slice::from_ref(f))
+            .unwrap();
+        assert_eq!(
+            fixes,
+            vec!["No machine-readability fixes applicable".to_string()]
+        );
+        assert!(deed_reader::find_chora(dir.path()).unwrap().is_none());
+    }
 
-        let findings = vec![Finding::new(
-            "MACH-006",
-            "Missing .machine_readable/",
-            Severity::Warning,
-            "No .machine_readable/ directory found",
-        )];
+    fn ids(dir: &Path) -> Vec<String> {
+        MachineAnalyzer::default()
+            .analyze(dir, &default_config())
+            .unwrap()
+            .findings
+            .into_iter()
+            .map(|f| f.id)
+            .collect()
+    }
 
-        let fixes = analyzer.fix(dir.path(), &config, &findings).unwrap();
+    #[test]
+    fn mach_006_and_007_are_retired_and_a_deed_needs_no_machine_readable_dir() {
+        let dir = TempDir::new().unwrap();
+        std::fs::write(
+            dir.path().join("x_chora.deed"),
+            ";; SPDX-License-Identifier: MPL-2.0\n(repo-deed :x y)\n",
+        )
+        .unwrap();
+        let got = ids(dir.path());
+        for retired in ["MACH-006", "MACH-007", "MACH-008", "MACH-009"] {
+            assert!(!got.contains(&retired.to_string()), "{retired}: {got:?}");
+        }
+        assert!(!dir.path().join(".machine_readable").exists());
+        // A .machine_readable/ directory alone does not stand in for the deed.
+        let mr = TempDir::new().unwrap();
+        std::fs::create_dir_all(mr.path().join(".machine_readable")).unwrap();
+        assert!(ids(mr.path()).contains(&"MACH-008".to_string()));
+    }
 
-        assert!(
-            fixes.iter().any(|f| f.contains(".machine_readable")),
-            "Should create .machine_readable directory"
+    #[test]
+    fn mach_009_for_two_deeds_a_parse_error_or_a_wrong_head() {
+        let two = TempDir::new().unwrap();
+        std::fs::write(two.path().join("a_chora.deed"), "(repo-deed :x y)").unwrap();
+        std::fs::write(two.path().join("b_chora.deed"), "(repo-deed :x y)").unwrap();
+        assert!(ids(two.path()).contains(&"MACH-009".to_string()));
+
+        let bad = TempDir::new().unwrap();
+        std::fs::write(
+            bad.path().join("x_chora.deed"),
+            ";; SPDX-License-Identifier: MPL-2.0\n(repo-deed\n :a",
+        )
+        .unwrap();
+        let r = MachineAnalyzer::default()
+            .analyze(bad.path(), &default_config())
+            .unwrap();
+        let f = r.findings.iter().find(|f| f.id == "MACH-009").unwrap();
+        assert_eq!(f.severity, Severity::Error);
+        assert_eq!(f.line, Some(3));
+        assert_eq!(
+            f.file.as_deref(),
+            Some(bad.path().join("x_chora.deed").as_path())
         );
+
+        let head = TempDir::new().unwrap();
+        std::fs::write(
+            head.path().join("x_chora.deed"),
+            ";; SPDX-License-Identifier: MPL-2.0\n(praxis-deed :x y)\n",
+        )
+        .unwrap();
+        assert!(ids(head.path()).contains(&"MACH-009".to_string()));
+    }
+
+    #[test]
+    fn mach_009_names_the_offending_deed_file_for_every_single_file_error() {
+        // A wrong doc-head and an unreadable file (not UTF-8) carry the deed path;
+        // the finding must point at it, not at the repository directory.
+        let head = TempDir::new().unwrap();
+        let deed = head.path().join("x_chora.deed");
+        std::fs::write(
+            &deed,
+            ";; SPDX-License-Identifier: MPL-2.0\n(praxis-deed :x y)\n",
+        )
+        .unwrap();
+        let unreadable = TempDir::new().unwrap();
+        let bad = unreadable.path().join("x_chora.deed");
+        std::fs::write(&bad, [0xff, 0xfe, 0xfd]).unwrap();
+        for (dir, file) in [(head.path(), &deed), (unreadable.path(), &bad)] {
+            let r = MachineAnalyzer::default()
+                .analyze(dir, &default_config())
+                .unwrap();
+            let f = r.findings.iter().find(|f| f.id == "MACH-009").unwrap();
+            assert_eq!(f.file.as_deref(), Some(file.as_path()), "{}", f.message);
+        }
+    }
+
+    const JSONC: &str =
+        "{\n  // a comment\n  \"url\": \"http://x//y\", /* inline */\n  \"list\": [1, 2,],\n}\n";
+
+    #[test]
+    fn devcontainer_and_vscode_json_are_parsed_as_jsonc() {
+        for rel in [
+            ".devcontainer/devcontainer.json",
+            ".vscode/settings.json",
+            ".devcontainer/sub/devcontainer.json",
+        ] {
+            let dir = TempDir::new().unwrap();
+            let p = dir.path().join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(&p, JSONC).unwrap();
+            assert!(!ids(dir.path()).contains(&"MACH-001".to_string()), "{rel}");
+        }
+    }
+
+    #[test]
+    fn the_same_text_elsewhere_is_still_invalid_json() {
+        let dir = TempDir::new().unwrap();
+        std::fs::write(dir.path().join("config.json"), JSONC).unwrap();
+        assert!(ids(dir.path()).contains(&"MACH-001".to_string()));
+    }
+
+    #[test]
+    fn genuinely_broken_jsonc_is_still_reported() {
+        let dir = TempDir::new().unwrap();
+        let p = dir.path().join(".vscode/settings.json");
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(&p, "{ \"a\": }").unwrap();
+        assert!(ids(dir.path()).contains(&"MACH-001".to_string()));
+    }
+
+    #[test]
+    fn unterminated_block_comment_is_invalid() {
+        let dir = TempDir::new().unwrap();
+        let p = dir.path().join(".vscode/settings.json");
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(&p, "{\"a\": 1} /*").unwrap();
+        assert!(ids(dir.path()).contains(&"MACH-001".to_string()));
+        std::fs::write(&p, "{\"a\": 1} /* ok */").unwrap();
+        assert!(!ids(dir.path()).contains(&"MACH-001".to_string()));
+    }
+
+    #[test]
+    fn empty_containers_with_a_lone_comma_are_invalid() {
+        for body in ["{,}", "[,]", "{ , }", "[1,,]", "{\"a\":1,,}", "{\"a\":,}"] {
+            let dir = TempDir::new().unwrap();
+            let p = dir.path().join(".vscode/settings.json");
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(&p, body).unwrap();
+            assert!(ids(dir.path()).contains(&"MACH-001".to_string()), "{body}");
+        }
+    }
+
+    #[test]
+    fn valid_trailing_commas_still_work() {
+        for body in [
+            "{\"a\":1,}",
+            "[1,2,]",
+            "{\"a\":[1,],}",
+            "{\"a\":1 , \n}",
+            "[\"x\", /* c */ ]",
+        ] {
+            let v: std::result::Result<serde_json::Value, _> =
+                serde_json::from_str(&strip_jsonc(body));
+            assert!(v.is_ok(), "{body}");
+        }
+    }
+
+    #[test]
+    fn jsonc_detection_ignores_ancestors_above_the_repo_root() {
+        let dir = TempDir::new().unwrap();
+        let root = dir.path().join(".vscode/checkout");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("config.json"), JSONC).unwrap();
+        assert!(ids(&root).contains(&"MACH-001".to_string()));
+        assert!(!is_tool_demanded_jsonc(&root, &root.join("config.json")));
+        assert!(is_tool_demanded_jsonc(
+            &root,
+            &root.join(".vscode/settings.json")
+        ));
+    }
+
+    #[test]
+    fn strip_jsonc_leaves_string_contents_alone() {
+        let v: serde_json::Value = serde_json::from_str(&strip_jsonc(JSONC)).unwrap();
+        assert_eq!(v["url"], "http://x//y");
+        assert_eq!(v["list"], serde_json::json!([1, 2]));
+    }
+
+    #[test]
+    fn a_block_comment_is_whitespace_so_it_cannot_fuse_tokens() {
+        // `1/*c*/2` must not become the valid number 12.
+        let stripped = strip_jsonc(r#"{"value": 1/*c*/2}"#);
         assert!(
-            dir.path().join(".machine_readable").exists(),
-            ".machine_readable/ should exist after fix"
+            serde_json::from_str::<serde_json::Value>(&stripped).is_err(),
+            "fused into valid JSON: {stripped}"
         );
-        assert!(
-            dir.path().join(".machine_readable").join("STATE.scm").exists(),
-            "STATE.scm should exist after fix"
-        );
-        assert!(
-            dir.path().join(".machine_readable").join("META.scm").exists(),
-            "META.scm should exist after fix"
-        );
-        assert!(
-            dir.path().join(".machine_readable").join("ECOSYSTEM.scm").exists(),
-            "ECOSYSTEM.scm should exist after fix"
-        );
+        // A comment between tokens that need no separator still parses.
+        let ok = strip_jsonc("{\"a\": 1, /* c */ \"b\": 2}");
+        assert!(serde_json::from_str::<serde_json::Value>(&ok).is_ok());
+    }
+
+    #[test]
+    fn a_multiline_block_comment_keeps_its_newlines() {
+        let stripped = strip_jsonc("{\"a\":\n/* one\ntwo\nthree */ 1}");
+        assert_eq!(stripped.matches('\n').count(), 3, "{stripped:?}");
     }
 }

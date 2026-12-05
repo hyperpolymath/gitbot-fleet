@@ -35,12 +35,12 @@ fn create_well_formed_repo() -> TempDir {
     // Valid YAML
     std::fs::write(path.join("config.yml"), "name: test\nversion: 1.0\n").unwrap();
 
-    // .machine_readable/ with SCM files
-    let mr_dir = path.join(".machine_readable");
-    std::fs::create_dir_all(&mr_dir).unwrap();
-    std::fs::write(mr_dir.join("STATE.scm"), "(state (metadata))").unwrap();
-    std::fs::write(mr_dir.join("META.scm"), "(meta)").unwrap();
-    std::fs::write(mr_dir.join("ECOSYSTEM.scm"), "(ecosystem)").unwrap();
+    // The repo deed (its machine-readable facts)
+    std::fs::write(
+        path.join("test_chora.deed"),
+        ";; SPDX-License-Identifier: MPL-2.0\n(repo-deed :canonical-name \"test\" (status :phase beta))\n",
+    )
+    .unwrap();
 
     // robots.txt
     std::fs::write(path.join("robots.txt"), "User-agent: *\nAllow: /\n").unwrap();
@@ -139,9 +139,8 @@ fn test_all_analyzers_deficient_repo() {
     );
 
     // Verify correct total count
-    let total = visual_result.findings.len()
-        + acc_result.findings.len()
-        + machine_result.findings.len();
+    let total =
+        visual_result.findings.len() + acc_result.findings.len() + machine_result.findings.len();
     assert!(
         total >= 4,
         "Should have at least 4 total findings across analyzers, got {}",
@@ -191,11 +190,7 @@ fn test_finding_severity_levels() {
     let result = machine.analyze(dir.path(), &config).unwrap();
 
     // Verify we get different severity levels
-    let severities: Vec<Severity> = result
-        .findings
-        .iter()
-        .map(|f| f.severity)
-        .collect();
+    let severities: Vec<Severity> = result.findings.iter().map(|f| f.severity).collect();
 
     // Invalid JSON should be Error
     assert!(
@@ -237,7 +232,7 @@ fn json_audit_stdout_is_only_the_report() {
         .output()
         .unwrap();
     let text = String::from_utf8(out.stdout).unwrap();
-    let parsed: serde_json::Value =
-        serde_json::from_str(&text).unwrap_or_else(|e| panic!("stdout is not pure JSON ({e}): {text}"));
+    let parsed: serde_json::Value = serde_json::from_str(&text)
+        .unwrap_or_else(|e| panic!("stdout is not pure JSON ({e}): {text}"));
     assert!(parsed.is_object());
 }

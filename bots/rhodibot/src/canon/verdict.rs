@@ -225,21 +225,31 @@ impl GroupVerdict {
 pub enum Severity {
     /// Every group is present where the canon records it.
     Satisfied,
+    /// A manual criterion: rhodibot cannot decide it from files, and says so
+    /// rather than grade it. Below `Relocated`, so no `--fail-on` threshold
+    /// trips on it.
+    Manual,
     /// Present, but somewhere the description does not name.
     Relocated,
     /// Present only under a location the canon has retired.
     Deprecated,
     /// Not present.
     Missing,
+    /// A retired format is present: an `.a2ml` file (D99, D269c, D312, D313).
+    /// Priority 1, worse than a missing file, because it is a live record in a
+    /// form nothing may read or extend; see [`super::a2ml`].
+    Retired,
 }
 
 impl Severity {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Satisfied => "satisfied",
+            Self::Manual => "manual",
             Self::Relocated => "relocated",
             Self::Deprecated => "deprecated",
             Self::Missing => "missing",
+            Self::Retired => "retired",
         }
     }
 
@@ -282,6 +292,69 @@ impl Verdict {
         })
     }
 
+    /// Classify a criterion against an overlay's requirement instead of the
+    /// one its description gives (see [`super::overlay`]).
+    ///
+    /// When the replacement allows it and a group is absent in the new form,
+    /// the criterion's own original requirement is consulted as a **read
+    /// fallback**: a legacy file that is present makes the group `Elsewhere`
+    /// -- present, but not in the form the report names -- which reads as
+    /// "migrate", never as "missing". The expected form reported is always the
+    /// replacement's; the legacy name only ever appears as a fact found.
+    pub fn of_replacement(
+        criterion: &Criterion,
+        replacement: &super::overlay::Replacement,
+        files: &[String],
+        deprecations: &[Deprecation],
+    ) -> Self {
+        let original = replacement
+            .legacy_fallback
+            .then(|| requirement_from(&criterion.desc))
+            .flatten();
+
+        let groups = replacement
+            .requirement
+            .all_of
+            .iter()
+            .enumerate()
+            .map(|(index, alternatives)| {
+                let current =
+                    classify_group(alternatives, files, deprecations, &replacement.template_ref);
+                if !matches!(current, GroupVerdict::Absent { .. }) {
+                    return current;
+                }
+                let Some(legacy_group) = original.as_ref().and_then(|r| r.all_of.get(index)) else {
+                    return current;
+                };
+                match classify_group(legacy_group, files, deprecations, &criterion.template_ref) {
+                    GroupVerdict::AtPath { path, .. } => GroupVerdict::Elsewhere {
+                        expected: alternatives.clone(),
+                        found: vec![path],
+                        deprecated_copies: Vec::new(),
+                    },
+                    GroupVerdict::Elsewhere {
+                        found,
+                        deprecated_copies,
+                        ..
+                    } => GroupVerdict::Elsewhere {
+                        expected: alternatives.clone(),
+                        found,
+                        deprecated_copies,
+                    },
+                    // A copy only under a retired location is already "move
+                    // it"; the new form is still what to move it to.
+                    deprecated @ GroupVerdict::Deprecated { .. } => deprecated,
+                    GroupVerdict::Absent { .. } => current,
+                }
+            })
+            .collect();
+
+        Self {
+            groups,
+            template_ref: replacement.template_ref.clone(),
+        }
+    }
+
     /// How much the canon objects, taking the worst group.
     pub fn severity(&self) -> Severity {
         if self
@@ -312,9 +385,13 @@ impl Verdict {
     pub fn as_str(&self) -> &'static str {
         match self.severity() {
             Severity::Satisfied => "at path",
+            Severity::Manual => "manual check",
             Severity::Relocated => "elsewhere",
             Severity::Deprecated => "deprecated location",
             Severity::Missing => "absent",
+            // A criterion's verdict never computes to Retired (see severity());
+            // only the per-file `.a2ml` rule uses it.
+            Severity::Retired => "retired format",
         }
     }
 
@@ -448,6 +525,11 @@ fn near_misses_for(alternatives: &[String], files: &[String]) -> Vec<String> {
     for alternative in alternatives.iter().filter(|path| !path.ends_with('/')) {
         let stem = stem_of(basename(alternative));
         for file in files {
+            // A virtual clause path (`<deed>#<clause>`, see `overlay`) is not a
+            // file anyone could have misnamed.
+            if file.contains('#') || alternative.contains('#') {
+                continue;
+            }
             if alternatives.iter().any(|expected| expected == file) {
                 continue;
             }

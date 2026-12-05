@@ -21,6 +21,31 @@ env:
   # recompiling the vendored copy (matches the documented local build).
   OPENSSL_NO_VENDOR: '1'
 jobs:
+  gate:
+    name: CI/gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    needs:
+      - rust
+      - dispatch-contracts
+      - gsbot
+    if: always()
+    steps:
+      - name: Require every CI job to succeed
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: |
+          set -euo pipefail
+          for job in rust dispatch-contracts gsbot; do
+            result=$(jq -r --arg job "$job" '.[$job].result // "missing"' <<< "$NEEDS_JSON")
+            if [[ "$result" != success ]]; then
+              echo "::error::$job did not succeed (result: $result)"
+              exit 1
+            fi
+          done
+          echo 'CI/gate passed: Rust matrix, dispatch contracts and GSBot succeeded.'
+
   rust:
     name: build · test · clippy (${{ matrix.module }})
     runs-on: ubuntu-latest
@@ -55,6 +80,15 @@ jobs:
             dir: bots/ponsbot
           - module: idris-dependents
             dir: idris-dependents
+          # deed-reader: the shared, std-only reader for <repo>_chora.deed.
+          - module: deed-reader
+            dir: deed-reader
+          # finishingbot reads the chora deed through deed-reader; it was
+          # never built, tested or linted in CI before (2026-11-17). glambot
+          # also uses deed-reader but stays out until its pre-existing clippy
+          # debt (about 60 diagnostics under -D warnings) is paid.
+          - module: finishingbot
+            dir: bots/finishingbot
     defaults:
       run:
         working-directory: ${{ matrix.dir }}

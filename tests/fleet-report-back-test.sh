@@ -32,6 +32,9 @@
 #  10. the build-helper unit suite (stubbed Cargo, no Rust builds or network).
 #  11. ponsbot: translation, status mapping (never a pass), SPECULATIVE carried at
 #      info, gating read from the enrolment; panicbot envelope-parity failure modes.
+#  12. finishingbot pull-request readiness: --pr/--pr-repo reach finishing-bot with
+#      the evaluating run id, the token reaches finishing-bot alone, the verdict
+#      is the envelope reason, PRR findings need no path, bad --pr is refused.
 #
 # Run: bash tests/fleet-report-back-test.sh
 
@@ -82,7 +85,8 @@ cat <<J
  "findings":[
   {"id":"1.1.2","name":"justfile","tier":"T1","severity":"missing","canon_keeps_it_at":"Justfile","expected":["Justfile"],"found":[],"deprecated_copies":[],"details":["absent"]},
   {"id":"2.3","name":"readme","tier":"T1","severity":"satisfied","canon_keeps_it_at":"README.adoc","expected":["README.adoc"],"found":["README.adoc"],"deprecated_copies":[],"details":[]},
-  {"id":"4.1","name":"security.txt","tier":"T2","severity":"relocated","canon_keeps_it_at":"www/.well-known/security.txt","expected":["www/.well-known/security.txt"],"found":[".well-known/security.txt"],"deprecated_copies":[],"details":["found elsewhere"]}]}
+  {"id":"4.1","name":"security.txt","tier":"T2","severity":"relocated","canon_keeps_it_at":"www/.well-known/security.txt","expected":["www/.well-known/security.txt"],"found":[".well-known/security.txt"],"deprecated_copies":[],"details":["found elsewhere"]},
+  {"id":"rhodibot.no-a2ml","name":"A2ML is retired (D99, D269c, D312, D313)","tier":"P1","severity":"retired","canon_keeps_it_at":null,"expected":[".machine_readable/descriptiles/STATE.deed, or the chora (status ...) clause"],"found":[".machine_readable/descriptiles/STATE.a2ml"],"deprecated_copies":[],"details":["retired A2ML"]}]}
 J'
 stub panicbot '[ "$1 $2 $3" = "--format json scan" ] || { echo "bad args: $*" >&2; exit 9; }
 command -v panic-attack >/dev/null || { echo "Error: Failed to run panic-attack assail" >&2; exit 1; }
@@ -139,9 +143,11 @@ check "...and says so" yes "$(grep -q 'enrolment manifest unreadable' "$TMP/o1c.
 
 # 2. translation ───────────────────────────────────────────────────────────────
 r="$TMP/o1/rhodibot.json"
-check "rhodibot: satisfied rows are not findings" 2 "$(field "$r" '.findings | length')"
+check "rhodibot: satisfied rows are not findings" 3 "$(field "$r" '.findings | length')"
 check "rhodibot: missing is error" error "$(field "$r" '.findings[] | select(.rule_id == "1.1.2") | .severity')"
 check "rhodibot: relocated is info" info "$(field "$r" '.findings[] | select(.rule_id == "4.1") | .severity')"
+check "rhodibot: a retired .a2ml is critical (P1)" critical "$(field "$r" '.findings[] | select(.rule_id == "rhodibot.no-a2ml") | .severity')"
+check "rhodibot: a retired .a2ml is named where it is" .machine_readable/descriptiles/STATE.a2ml "$(field "$r" '.findings[] | select(.rule_id == "rhodibot.no-a2ml") | .file')"
 check "rhodibot: a missing file is named where the canon keeps it" Justfile "$(field "$r" '.findings[] | select(.rule_id == "1.1.2") | .file')"
 check "rhodibot: a relocated file is named where it was found, so the diff can match it" .well-known/security.txt "$(field "$r" '.findings[] | select(.rule_id == "4.1") | .file')"
 check "rhodibot: title comes from the manifest" "rhodibot (RSR compliance)" "$(field "$r" .title)"
@@ -173,6 +179,27 @@ check "a missing binary is error" error "$(field "$TMP/o4/glambot.json" .status)
 check "...naming the binary and the crate" yes \
   "$(field "$TMP/o4/glambot.json" .reason | grep -q "glambot.*bots/glambot" && echo yes || echo no)"
 
+
+# A skipped analyzer (git-seo not installed) has no findings, which is not a
+# clean scan: the envelope still says `ran`, but its reason says what did not.
+stub glambot '[ "$1 $3 $4 $5" = "--path --format json audit" ] || { echo "bad args: $*" >&2; exit 9; }
+cat <<J
+{"visual":{"findings":[]},"git_seo":{"findings":[],"files_checked":0,"duration_ms":0,"skipped":"git-seo is not installed"}}
+J'
+run "$TMP/o4b" --member glambot
+check "glambot: a skipped analyzer is still ran" ran "$(field "$TMP/o4b/glambot.json" .status)"
+check "glambot: ...but the reason names the skipped analyzer" yes \
+  "$(field "$TMP/o4b/glambot.json" .reason | grep -q 'git_seo analyzer skipped: git-seo is not installed' && echo yes || echo no)"
+stub glambot '[ "$1 $3 $4 $5" = "--path --format json audit" ] || { echo "bad args: $*" >&2; exit 9; }
+cat <<J
+{"visual":{"findings":[]},"git_seo":{"findings":[],"files_checked":1,"duration_ms":3}}
+J'
+run "$TMP/o4c" --member glambot
+check "glambot: a clean run has no reason" null "$(field "$TMP/o4c/glambot.json" .reason)"
+stub glambot '[ "$1 $3 $4 $5" = "--path --format json audit" ] || { echo "bad args: $*" >&2; exit 9; }
+cat <<J
+{"visual":{"findings":[{"id":"VIS-005","name":"Line too long","severity":"info","message":"Line 88 characters exceeds max length of 80.","file":"./SECURITY.md","line":7,"column":null,"suggestion":"s","fixable":false}]},"seo":{"findings":[]}}
+J'
 stub seambot 'sleep 5; echo "{}"'
 run "$TMP/o5" --member seambot --timeout 1
 check "a timeout is error" error "$(field "$TMP/o5/seambot.json" .status)"
@@ -646,13 +673,60 @@ else
 fi
 check "ponsbot and panicbot runs never change the scanned tree" "$repo_before" "$(repo_state)"
 
+# 12. finishingbot pull-request readiness ─────────────────────────────────────
+# The stub asserts the --pr invocation, records the token it was handed, and
+# prints the pr_readiness analyzer the way finishing-bot does (one PRR-007 with
+# no path, and the one-line summary). A second stub records what token an
+# adapter that must NOT receive it sees.
+stub finishing-bot '[ "$1 $3 $4 $5" = "--path --format json audit" ] || { echo "bad args: $*" >&2; exit 9; }
+printf "%s|%s\n" "${GH_TOKEN:-none}" "${FLEET_PR_TOKEN:-none}" > "$PRT_DIR/finishing.token"
+printf "%s\n" "${*:6}" > "$PRT_DIR/finishing.args"
+if [ "${6:-}" = "--pr" ]; then
+cat <<J
+{"license":{"findings":[]},"pr_readiness":{"findings":[{"id":"PRR-007","name":"Required status context not provided","severity":"error","message":"1 required status context(s) on main have no check run or commit status on head 4af3735: \`CI/gate\`.","file":null,"line":null,"column":null,"suggestion":"s","fixable":false}],"files_checked":0,"duration_ms":1,"verdict":"not_ready","summary":"PR #435 not ready: required context(s) not provided: CI/gate; draft: no; auto-merge: on (squash)"}}
+J
+else
+echo "{\"license\":{\"findings\":[]}}"
+fi'
+stub cipherbot 'printf "%s|%s\n" "${GH_TOKEN:-none}" "${FLEET_PR_TOKEN:-none}" > "$PRT_DIR/cipher.token"; echo "[]"'
+# Start from no ambient token (a developer shell may carry one), so the checks
+# below see only what the driver hands out.
+unset GH_TOKEN GITHUB_TOKEN
+export PRT_DIR="$TMP/prt"; mkdir -p "$PRT_DIR"
+FLEET_PR_TOKEN=sekrit GITHUB_RUN_ID=4242 run "$TMP/prr" --enrolment "" --member finishingbot --member cipherbot --pr 435 --pr-repo hyperpolymath/rsr-template-repo
+check "readiness: finishing-bot gets --pr, --pr-repo and the evaluating run" "--pr 435 --pr-repo hyperpolymath/rsr-template-repo --exclude-run-id 4242" "$(cat "$PRT_DIR/finishing.args")"
+check "readiness: finishing-bot alone receives the token, as GH_TOKEN" "sekrit|none" "$(cat "$PRT_DIR/finishing.token")"
+check "readiness: no other adapter sees the token" "none|none" "$(cat "$PRT_DIR/cipher.token")"
+check "readiness: the token never reaches the log" 0 "$(grep -c sekrit "$TMP/prr.log" || true)"
+check "readiness: PRR findings are carried in the envelope" "PRR-007|error|" \
+  "$(field "$TMP/prr/finishingbot.json" '.findings[] | "\(.rule_id)|\(.severity)|\(.file)"')"
+check "readiness: the verdict line is the envelope reason, status ran" \
+  "ran|PR #435 not ready: required context(s) not provided: CI/gate; draft: no; auto-merge: on (squash)" \
+  "$(field "$TMP/prr/finishingbot.json" '"\(.status)|\(.reason)"')"
+check "readiness: a path-less PRR finding is not warned about (it is change-scoped by design)" 0 \
+  "$(grep -c 'WARNING: finishingbot' "$TMP/prr.log" || true)"
+
+run "$TMP/prr-none" --enrolment "" --member finishingbot
+check "readiness: without --pr finishing-bot gets no --pr and no token" "|none|none" \
+  "$(cat "$PRT_DIR/finishing.args")|$(cat "$PRT_DIR/finishing.token")"
+check "readiness: without --pr the reason stays empty" "ran|null" "$(field "$TMP/prr-none/finishingbot.json" '"\(.status)|\(.reason)"')"
+
+for bad in "--pr 0 --pr-repo o/r" "--pr 12 --pr-repo o/r/x" "--pr 12" "--pr-repo o/r" "--pr 1;id --pr-repo o/r"; do
+  rc=0; read -r -a badargs <<< "$bad"
+  bash "$DRIVER" --repo "$REPO" --out "$TMP/prr-bad" --bin-dir "$BIN" --enrolment "" --member finishingbot "${badargs[@]}" > /dev/null 2>&1 || rc=$?
+  check "readiness: refuses '$bad' as a usage error" 2 "$rc"
+done
+
 # 8. the real renderer ─────────────────────────────────────────────────────────
 GRID="${STANDARDS_DIR:-}/scripts/verdict-grid.sh"
 if [ -n "${STANDARDS_DIR:-}" ] && [ -f "$GRID" ]; then
   ( cd "$REPO" && bash "$GRID" render --out "$TMP/grid" --hypatia /dev/null --panic /dev/null --pons /dev/null \
       --report-backs "$TMP/o1" --enrolment .gitbot-fleet/enrolment.json --sha 0000000 >/dev/null )
   rowstate() { jq -r --arg id "$1" '.reporters[] | select(.id == $id) | .state' "$TMP/grid/report.json"; }
-  check "renderer: rhodibot's error finding is a red row" red "$(rowstate rhodibot)"
+  # rhodibot carries a P1 retired .a2ml (critical) as well as an error, and
+  # critical outranks red. error -> red stays pinned by ponsbot's row above.
+  check "renderer: rhodibot's P1 (critical) .a2ml finding makes its row purple" purple "$(rowstate rhodibot)"
+  check "renderer: rhodibot's P1 .a2ml is counted as critical" 1 "$(jq -r '.reporters[] | select(.id == "rhodibot") | .counts.critical' "$TMP/grid/report.json")"
   check "renderer: glambot's info finding is a blue row" blue "$(rowstate glambot)"
   check "renderer: panicbot's warning is a yellow row" yellow "$(rowstate panicbot)"
   check "renderer: echidnabot not_run is orange" orange "$(rowstate echidnabot)"

@@ -122,6 +122,8 @@ htmlcov/
 
 # Machine-readable locks
 .machine_readable/.locks/
+# Serialises feed and mirror appends in dispatch-runner.sh.
+shared-context/learning/*.jsonl.lock
 
 
 # Temp
@@ -154,7 +156,6 @@ pnpm-lock.yaml
 .editorconfig
 .env.*
 /exports/*.json
-/exports/*.lgt
 /logs/
 ai-cli-crash-capture/
 composer/*.beam
