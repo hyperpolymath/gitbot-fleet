@@ -393,9 +393,13 @@ tool_version_of() {
   local m="$1" version
   case "$m" in
     panicbot)
-      # panicbot wraps panic-attack
-      if command -v panic-attack >/dev/null 2>&1; then
-        version=$(panic-attack --version 2>/dev/null | head -1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?' | head -1)
+      # panicbot wraps panic-attack. Search --bin-dir before PATH, as the
+      # adapter run does (panicbot finds panic-attack with `which` on a PATH
+      # that starts with --bin-dir); otherwise the label falls through to the
+      # workflow pin below and can name a commit that did not run.
+      local pa
+      if pa=$(PATH="${bindir:+$bindir:}$PATH" command -v panic-attack 2>/dev/null); then
+        version=$("$pa" --version 2>/dev/null | head -1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?' | head -1)
         [ -n "$version" ] && echo "panic-attack:$version" && return
       fi
       # Try from pinned SHA in workflow
