@@ -294,6 +294,14 @@ D7. **Decided 2026-11-13.** Converge on the Hypatia lane's pins: panic-attack
     `fleet-report-back-reusable.yml` (`b689a74d`) and deep-recon (`b5530834`,
     `51b8920f`) move to them in phase 1. (The fleet reusable already moved to
     `410a8f82` in #674.) Later bumps change those files only.
++
+*Pins as of 2026-12-05* (standards main `540331a`). The text above records the
+decision as taken. panic-attack has since moved to `cbf2b935` (standards
+#1585) in the Hypatia lane and in deep-recon `panic-rev`; the fleet reusable
+and `bots/panicbot/canon/pin.toml` `[build]` follow on branch
+`claude/panicbot-tool-version-cbf2b935`. pons: deep-recon `pons-rev` is
+`51b8920f`; the Hypatia lane's `pons-ref` and `bots/ponsbot/canon/pin.toml`
+are `bca1ea28`, which descends from `51b8920f`.
 
 === 8.3 Decided (owner rulings, 2026-11-14)
 
