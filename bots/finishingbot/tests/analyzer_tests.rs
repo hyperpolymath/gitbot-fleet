@@ -412,6 +412,67 @@ mod claims_analyzer {
     }
 
     #[test]
+    fn test_file_references_are_reported_as_what_they_are() {
+        // One ambiguous bare name, one genuinely missing file, one code
+        // identifier, one unique file. Each gets its own verdict.
+        let (_temp, path) = setup_test_repo();
+        fs::create_dir_all(path.join("docs")).unwrap();
+        fs::create_dir_all(path.join("proofs")).unwrap();
+        fs::create_dir_all(path.join("tutorial")).unwrap();
+        fs::write(path.join("proofs/Smoke.agda"), "module Smoke where\n").unwrap();
+        fs::write(path.join("tutorial/Smoke.agda"), "module Smoke where\n").unwrap();
+        fs::write(path.join("proofs/Unique.agda"), "module Unique where\n").unwrap();
+        fs::write(
+            path.join("docs/note.adoc"),
+            "Pinned in `Smoke.agda`, see Gone.agda, and in `IsMediator.coherent`; \
+             also see `Unique.agda`.\n",
+        )
+        .unwrap();
+
+        let mut config = default_config();
+        config.claims.verify_docs = true;
+        let result = ClaimsAnalyzer.analyze(&path, &config).unwrap();
+
+        let broken: Vec<_> = result
+            .findings
+            .iter()
+            .filter(|f| f.id == "CLM-006")
+            .collect();
+        assert_eq!(broken.len(), 1, "only the genuinely missing file is broken");
+        assert!(broken[0].message.contains("Gone.agda"));
+
+        let ambiguous: Vec<_> = result
+            .findings
+            .iter()
+            .filter(|f| f.id == "CLM-010")
+            .collect();
+        assert_eq!(ambiguous.len(), 1);
+        assert_eq!(ambiguous[0].severity, Severity::Info);
+        assert!(ambiguous[0].message.contains("Smoke.agda"));
+        assert!(ambiguous[0].message.contains("proofs/Smoke.agda"));
+        assert!(ambiguous[0].message.contains("tutorial/Smoke.agda"));
+        assert!(
+            !ambiguous[0].message.contains("non-existent"),
+            "an ambiguous name exists; it must not be called non-existent"
+        );
+
+        assert!(
+            !result
+                .findings
+                .iter()
+                .any(|f| f.message.contains("IsMediator")),
+            "a code identifier is not a file reference"
+        );
+        assert!(
+            !result
+                .findings
+                .iter()
+                .any(|f| f.message.contains("Unique.agda")),
+            "a unique file resolves"
+        );
+    }
+
+    #[test]
     fn test_missing_changelog() {
         let (_temp, path) = setup_test_repo();
         fs::write(path.join("README.md"), "# Project\n").unwrap();
