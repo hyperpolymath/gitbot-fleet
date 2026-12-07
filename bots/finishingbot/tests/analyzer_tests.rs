@@ -444,7 +444,7 @@ mod claims_analyzer {
         let ambiguous: Vec<_> = result
             .findings
             .iter()
-            .filter(|f| f.id == "CLM-010")
+            .filter(|f| f.id == "CLM-011")
             .collect();
         assert_eq!(ambiguous.len(), 1);
         assert_eq!(ambiguous[0].severity, Severity::Info);
@@ -1236,5 +1236,45 @@ mod integration {
         assert_eq!(result.total_errors(), 1);
         assert_eq!(result.total_warnings(), 1);
         assert!(result.should_block_release());
+    }
+}
+
+// ============================================================================
+// Rule identifiers
+// ============================================================================
+mod rule_identifiers {
+    /// One finding id must mean one thing. Consumers (the fleet report-back
+    /// adapter forwards `id` as `rule_id`) select on it, so two analyzers or
+    /// checks sharing an id with different titles are indistinguishable.
+    #[test]
+    fn each_finding_id_has_exactly_one_title() {
+        let finding_new = regex::Regex::new(
+            r#"Finding::new\(\s*"([A-Z0-9]+(?:-[A-Z0-9]+)+)"\s*,\s*"([^"]+)"\s*,"#,
+        )
+        .unwrap();
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/analyzers");
+        let mut titles: std::collections::BTreeMap<String, std::collections::BTreeSet<String>> =
+            std::collections::BTreeMap::new();
+        let mut seen = 0usize;
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_none_or(|e| e != "rs") {
+                continue;
+            }
+            let source = std::fs::read_to_string(&path).unwrap();
+            for cap in finding_new.captures_iter(&source) {
+                seen += 1;
+                titles
+                    .entry(cap[1].to_string())
+                    .or_default()
+                    .insert(cap[2].to_string());
+            }
+        }
+        assert!(
+            seen > 20,
+            "pattern should see the analyzers' findings ({seen})"
+        );
+        let clashes: Vec<_> = titles.iter().filter(|(_, t)| t.len() > 1).collect();
+        assert!(clashes.is_empty(), "ids with several titles: {clashes:?}");
     }
 }

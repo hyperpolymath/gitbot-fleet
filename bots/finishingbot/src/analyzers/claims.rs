@@ -351,7 +351,7 @@ impl ClaimsAnalyzer {
                         debug!(doc = %doc_path.display(), reference = file_ref, matches = candidates.len(), "Ambiguous file reference");
                         result.add(
                             Finding::new(
-                                "CLM-010",
+                                "CLM-011",
                                 "Ambiguous File Reference",
                                 Severity::Info,
                                 &format!(

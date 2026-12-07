@@ -379,6 +379,24 @@ mod tests {
     }
 
     #[test]
+    fn a_full_path_into_a_generated_directory_still_resolves() {
+        // Generated directories are skipped only when searching for a bare
+        // name; a path written out to an existing file there is a precise
+        // claim and resolves.
+        let s = Scratch::new();
+        let generated = s.file("target/report/out.md");
+        assert_eq!(
+            s.resolution("docs/note.adoc", "target/report/out.md", ""),
+            Resolution::Resolved(generated.canonicalize().unwrap())
+        );
+        // The bare name does not reach into the generated directory.
+        assert_eq!(
+            s.resolution("docs/note.adoc", "out.md", ""),
+            Resolution::Missing
+        );
+    }
+
+    #[test]
     fn code_identifiers_are_not_file_references() {
         let s = Scratch::new();
         // Even a file with the identifier's name does not make it a file
