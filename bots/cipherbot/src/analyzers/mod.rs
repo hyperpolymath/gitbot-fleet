@@ -168,9 +168,11 @@ fn should_skip_path(path: &Path) -> bool {
     false
 }
 
-/// Run all analyzers against a directory and collect findings.
-pub fn run_all_analyzers(dir: &Path) -> Vec<Finding> {
-    let analyzers: Vec<Box<dyn Analyzer>> = vec![
+/// Return the complete analyzer registry used by full scans and single-file analysis.
+/// Keep this list as the single source of truth so adding an analyzer cannot
+/// silently leave one of the CLI scan paths behind.
+pub fn analyzer_registry() -> Vec<Box<dyn Analyzer>> {
+    vec![
         Box::new(hashing::HashingAnalyzer),
         Box::new(symmetric::SymmetricAnalyzer),
         Box::new(key_exchange::KeyExchangeAnalyzer),
@@ -182,12 +184,15 @@ pub fn run_all_analyzers(dir: &Path) -> Vec<Finding> {
         Box::new(config::ConfigAnalyzer),
         Box::new(dns::DnsAnalyzer),
         Box::new(infra::InfraAnalyzer),
-    ];
+    ]
+}
 
+/// Run every registered analyzer against a directory and collect findings.
+pub fn run_all_analyzers(dir: &Path) -> Vec<Finding> {
     let mut findings = Vec::new();
-    for analyzer in &analyzers {
+    for analyzer in analyzer_registry() {
         let usages = analyzer.analyze_directory(dir);
-        findings.extend(usages.iter().map(|u| u.to_finding()));
+        findings.extend(usages.iter().map(|usage| usage.to_finding()));
     }
     findings
 }

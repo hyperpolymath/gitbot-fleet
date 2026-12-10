@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! `BotId::Ponsbot` is known to the fleet but not yet dispatched by it.
+//! Ponsbot is registered as a standard verifier and exposed by name.
 
 use gitbot_shared_context::{BotId, Tier};
 
@@ -12,10 +12,12 @@ fn ponsbot_round_trips_through_its_name() {
 }
 
 #[test]
-fn ponsbot_is_deliberately_not_in_all() {
-    // The adapter has the report-back `scan` mode only; registering it in all()
-    // would make verifier-tier completion wait on a bot the coordinator cannot
-    // run. Add it here and to all() together with its fleet dispatch.
-    assert!(!BotId::all().contains(&BotId::Ponsbot));
-    assert!(!Tier::Verifier.bots().contains(&BotId::Ponsbot));
+fn ponsbot_is_in_the_standard_verifier_roster() {
+    assert!(BotId::all().contains(&BotId::Ponsbot));
+    assert!(Tier::Verifier.bots().contains(&BotId::Ponsbot));
+
+    let info = gitbot_shared_context::BotInfo::standard(BotId::Ponsbot);
+    assert_eq!(info.name, "Ponsbot");
+    assert!(!info.can_fix);
+    assert!(info.categories.contains(&"static-analysis/pons".to_string()));
 }
