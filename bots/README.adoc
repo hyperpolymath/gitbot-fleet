@@ -17,12 +17,13 @@ deployment, docs…) into `bots/<name>/`.
 
 [IMPORTANT]
 ====
-This rule exists because it was once broken: a full copy of **OikosBot** (a
-separate eco/econ code-analysis App) was vendored into `bots/sustainabot/`,
-including a Rust workspace that grew a hard `path` dependency back into
-`shared-context/`. It has since been extracted to its own repo,
-https://github.com/hyperpolymath/oikosbot[`hyperpolymath/oikosbot`], and the slot
-reset to a placeholder. See `sustainabot/README.adoc`.
+This rule exists because it was once broken: a full copy of **OikosBot** (the
+standalone implementation of the fleet's Sustainabot member) was vendored into
+`bots/sustainabot/`, including a Rust workspace that grew a hard `path`
+dependency back into `shared-context/`. The implementation has since been
+extracted to https://github.com/hyperpolymath/oikosbot[`hyperpolymath/oikosbot`].
+OikosBot and Sustainabot are the same bot under its wider and in-repository
+names; the slot now awaits a thin adapter. See `sustainabot/README.adoc`.
 ====
 
 If a bot needs a heavyweight capability that deserves its own project, build that

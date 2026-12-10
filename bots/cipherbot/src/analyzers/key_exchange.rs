@@ -50,6 +50,22 @@ static KE_PATTERNS: LazyLock<Vec<KeyExchangePattern>> = LazyLock::new(|| {
             message: "RSA-2048 is not post-quantum safe — vulnerable to Shor's algorithm on quantum computers.",
             suggestion: Some("Migrate to Kyber-1024 + SHAKE256-KDF hybrid for PQ safety"),
         },
+        // Larger classical RSA sizes remain quantum-vulnerable even when classically strong.
+        KeyExchangePattern {
+            regex: Regex::new(r#"(?i)\brsa[_-]?(?:3072|4096|8192)\b"#).expect("static regex is valid"),
+            algorithm: "RSA-classical-size",
+            status: CryptoStatus::Warn,
+            message: "RSA key exchange is not post-quantum safe regardless of classical key size.",
+            suggestion: Some("Plan migration or an approved hybrid with standardized ML-KEM (FIPS 203)"),
+        },
+        // RSA constructions with an unknown key size — WARN rather than silently miss them.
+        KeyExchangePattern {
+            regex: Regex::new(r#"(?i)(?:\b(?:rsa[_-]?(?:oaep|pkcs1|key|encrypt|decrypt|generate)|rsa::)|-----BEGIN RSA PRIVATE KEY-----)"#).expect("static regex is valid"),
+            algorithm: "RSA-unsized",
+            status: CryptoStatus::Warn,
+            message: "RSA key-exchange material detected, but the key size could not be established from this token.",
+            suggestion: Some("Inspect the key size and plan migration to standardized ML-KEM (FIPS 203) where applicable"),
+        },
         // ECDH P-256 — WARN
         KeyExchangePattern {
             regex: Regex::new(r#"(?i)\b(?:ecdh[_-]?p[_-]?256|P-?256|secp256r1|prime256v1|NistP256)\b"#).expect("static regex is valid"),
@@ -57,6 +73,14 @@ static KE_PATTERNS: LazyLock<Vec<KeyExchangePattern>> = LazyLock::new(|| {
             status: CryptoStatus::Warn,
             message: "ECDH with P-256 is not post-quantum safe — vulnerable to quantum attacks.",
             suggestion: Some("Migrate to Kyber-1024 + X448 hybrid for PQ safety"),
+        },
+        // Other named elliptic-curve key exchange parameters — WARN.
+        KeyExchangePattern {
+            regex: Regex::new(r#"(?i)\b(?:ecdh|secp(?:192|224|256|384|521)r1|prime(?:192v1|256v1)|nistp(?:192|224|256|384|521)|p-?(?:384|521)|brainpoolp(?:256|384|512)r1)\b"#).expect("static regex is valid"),
+            algorithm: "ECDH-named-curve",
+            status: CryptoStatus::Warn,
+            message: "Elliptic-curve key-exchange material detected; classical curves are not post-quantum safe.",
+            suggestion: Some("Consider a hybrid deployment with standardized ML-KEM (FIPS 203)"),
         },
         // X25519 — ACCEPT
         KeyExchangePattern {
@@ -74,6 +98,14 @@ static KE_PATTERNS: LazyLock<Vec<KeyExchangePattern>> = LazyLock::new(|| {
             message: "X448 is strong for classical key exchange but not post-quantum safe.",
             suggestion: Some("Consider hybrid X448 + Kyber-1024 for PQ readiness"),
         },
+        // FIPS 203 / CRYSTALS-Kyber level 1 — valid lattice KEM, lowest parameter set.
+        KeyExchangePattern {
+            regex: Regex::new(r#"(?i)\b(?:kyber[_-]?512|ml[_-]?kem[_-]?512|crystals[_-]?kyber[_-]?512)\b"#).expect("static regex is valid"),
+            algorithm: "ML-KEM-512",
+            status: CryptoStatus::Warn,
+            message: "ML-KEM-512 is a standardized lattice-based KEM at security category 1; confirm it meets your threat model.",
+            suggestion: Some("Consider ML-KEM-768 or ML-KEM-1024 where a higher security category is required"),
+        },
         // Kyber — PREFER
         KeyExchangePattern {
             regex: Regex::new(r#"(?i)\b(?:kyber[_-]?1024|ml[_-]?kem[_-]?1024)\b"#).expect("static regex is valid"),
@@ -81,6 +113,14 @@ static KE_PATTERNS: LazyLock<Vec<KeyExchangePattern>> = LazyLock::new(|| {
             status: CryptoStatus::Prefer,
             message: "Kyber-1024 (ML-KEM-1024, FIPS 203) — ideal post-quantum key encapsulation.",
             suggestion: None,
+        },
+        // Other recognized lattice KEM families. Parameter/security details may vary by implementation.
+        KeyExchangePattern {
+            regex: Regex::new(r#"(?i)\b(?:ntru(?:[-_]?(?:encrypt|hps|hrss))?|frodo(?:[-_]?kem)?(?:-?\d+)?)\b"#).expect("static regex is valid"),
+            algorithm: "Lattice-KEM-family",
+            status: CryptoStatus::Prefer,
+            message: "A lattice-based KEM family name was detected; verify the concrete scheme, parameter set, and implementation status.",
+            suggestion: Some("Prefer a standardized NIST ML-KEM parameter set for new deployments"),
         },
         // Kyber-768 — ACCEPT (lower security level)
         KeyExchangePattern {

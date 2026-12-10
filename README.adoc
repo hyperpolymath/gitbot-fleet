@@ -75,7 +75,7 @@ The historical `TOPOLOGY.md` dashboard is at the repo root.
 |Active
 
 |**sustainabot**
-|Ecological and economic code standards. *Adapter slot reserved — see link:bots/sustainabot/README.adoc[`bots/sustainabot/`].* The standalone eco/econ App once misfiled here is **OikosBot**, now at https://github.com/hyperpolymath/oikosbot[`hyperpolymath/oikosbot`] (a separate project — not sustainabot).
+|Ecological and economic analysis. **Sustainabot** is the in-repository name for the bot whose wider/public identity and standalone implementation are **OikosBot** (https://github.com/hyperpolymath/oikosbot[`hyperpolymath/oikosbot`]). The fleet adapter slot is reserved; see link:bots/sustainabot/README.adoc[`bots/sustainabot/`].
 |Reserved
 
 |**glambot**
