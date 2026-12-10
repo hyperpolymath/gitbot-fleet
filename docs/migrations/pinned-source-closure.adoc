@@ -34,7 +34,7 @@ No dependency SHA or caller pin is changed by this closure integration.
 The five active remote callers are:
 
 * `.github/workflows/governance.yml`, job `governance`: standards governance at
-  `ea2f4d8a886585ed442687ae63d4ad7493379ba4`.
+  `d465b1ad6db94a24ae76d97399cbce9a840b893b`.
 * `.github/workflows/hypatia-scan.yml`, job `hypatia`: standards Hypatia at 75bd.
 * `.github/workflows/mirror.yml`, job `mirror`: standards mirror at 75bd.
 * `.github/workflows/scorecard.yml`, job `scorecard`: standards Scorecard at 75bd.
@@ -55,7 +55,7 @@ objects. Those collection hashes describe source bytes, not execution.
 [cols="1,3,3,3,4",options="header"]
 |===
 |Role |Repository / source |Commit |Git blob |Content SHA-256
-|active |metadatastician/standards / .github/workflows/governance-reusable.yml |`ea2f4d8a886585ed442687ae63d4ad7493379ba4` |`8ac530b97d18f7d91972de91c448b7b44c055dfb` |`3b7b753935d0d40f8b854e1b337d7aced884eef60e139292533fdf9f4517577d`
+|active |metadatastician/standards / .github/workflows/governance-reusable.yml |`d465b1ad6db94a24ae76d97399cbce9a840b893b` |`3a08022ebe656887c789c3dd607ab516432618e1` |`c0ca20fe769175ab5100e21e9d2346903f73fb465334cf6676eb07fd0b3c1720`
 |active |metadatastician/standards / .github/workflows/hypatia-scan-reusable.yml |`75bd5994470661a099df562d6d5ad2fe744dbd66` |`0f1c5ba55861c84f6665a103deb6ae184bb89996` |`eb72f4afd7bf17d2b31b808131ad697bb808a6ae0c8aa07773b5e1dbb4b7df7c`
 |active |metadatastician/standards / .github/workflows/mirror-reusable.yml |`75bd5994470661a099df562d6d5ad2fe744dbd66` |`ec52acc3a975fbd528d9a38741bd868fb55de6e5` |`bc7443e325e255dd19baf48722583f07f7be1cd0cdce0f1ce229cfbeab3d17a1`
 |active |metadatastician/standards / .github/workflows/scorecard-reusable.yml |`75bd5994470661a099df562d6d5ad2fe744dbd66` |`4e4fd33a6259b34cdc8c5f08d0d4280a216fb492` |`db6ae19dcb09329533d1537e63c329d469dc602badcb4cc514af5da7b9b3a9b6`
@@ -63,6 +63,14 @@ objects. Those collection hashes describe source bytes, not execution.
 |retained-review |metadatastician/standards / .github/workflows/governance-reusable.yml |`75bd5994470661a099df562d6d5ad2fe744dbd66` |`b041be08dc971f789ef3bc4d7849ac336ab30206` |`2e8bab47c6fcdfa0b94cc866214c337950a20c13a8af4da179f06485bf494f0c`
 |retained-review |metadatastician/standards / .github/workflows/secret-scanner-reusable.yml |`75bd5994470661a099df562d6d5ad2fe744dbd66` |`2eee815b0e4c4c70a777b9c1d8c899b1fb7026c9` |`0c132f45da9832caf7cdb5dcfa164a727208e397f97e51f6a335a17464f2a0fd`
 |===
+
+NOTE: The governance row was re-attested on 2026-12-07 at `d465b1ad6db94a24ae76d97399cbce9a840b893b` (the
+standards commit that inlined the DEED and K9 conformance lanes, so the reusable
+has no job-level `uses:`). Its blob and content SHA-256 come from
+`audit-pinned-reusable-sources.sh --fetch-sources`, not from the original
+collection. Its direct `uses` are 59 step-level SHA-pinned actions; the
+`editorconfig-checker` action is no longer used and `actions/upload-artifact`
+is new.
 
 == Object verification and evidence boundary
 
