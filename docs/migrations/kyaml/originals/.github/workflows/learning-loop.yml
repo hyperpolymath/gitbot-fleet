@@ -1,0 +1,63 @@
+# This workflow is managed by gh actions-lock.
+# SPDX-License-Identifier: MPL-2.0
+# This workflow is managed by gh actions-lock.
+# This workflow is managed by gh actions-lock.
+# Hypatia Learning Loop - Auto-generate rules from observed patterns
+name: Learning Loop
+
+on:
+  schedule:
+    - cron: '0 0 * * 0'  # Weekly on Sunday
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  process-findings:
+    name: Process Findings and Generate Rules
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    permissions:
+      contents: write  # For creating rule proposal PRs
+      pull-requests: write  # For creating PRs
+
+    steps:
+      - name: Checkout gitbot-fleet
+        uses: actions/checkout@v7.0.1
+        with:
+          lfs: true  # shared-context/learning/*.jsonl is LFS-tracked (Item 60)
+
+      - name: Process pending findings
+        run: |
+          echo "📊 Processing pending findings..."
+          bash fleet-coordinator.sh process-findings
+
+      - name: Generate rule proposals
+        run: |
+          echo "🧠 Generating rule proposals from observed patterns..."
+          bash fleet-coordinator.sh generate-rules
+
+      - name: Show learning summary
+        run: |
+          echo "## Learning Loop Summary" >> $GITHUB_STEP_SUMMARY
+
+          if [ -f shared-context/learning/observed-patterns.jsonl ]; then
+            TOTAL=$(wc -l < shared-context/learning/observed-patterns.jsonl)
+            echo "- Total observations: $TOTAL" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "- No observations yet" >> $GITHUB_STEP_SUMMARY
+          fi
+
+  deploy-approved-rules:
+    name: Deploy Approved Rules to Hypatia
+    runs-on: ubuntu-latest
+    needs: process-findings
+    if: false  # Enable after manual approval workflow is ready
+    timeout-minutes: 10
+
+    steps:
+      - name: Placeholder for rule deployment
+        run: echo "Rule deployment will be implemented after approval workflow"

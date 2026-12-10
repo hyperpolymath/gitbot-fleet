@@ -654,7 +654,7 @@ run_member() {
       fi
       return ;;
     sustainabot)
-      write_envelope "$m" not_run "reserved fleet slot: no sustainabot adapter exists (bots/sustainabot/README.adoc); OikosBot is a separate project" '[]'
+      write_envelope "$m" not_run "reserved adapter slot: Sustainabot (wider identity OikosBot) has no fleet adapter yet (bots/sustainabot/README.adoc)" '[]'
       return ;;
   esac
   if [ -z "$crate" ]; then

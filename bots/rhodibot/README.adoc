@@ -339,7 +339,7 @@ Rhodibot is a Tier 1 Verifier in the gitbot-fleet hierarchy:
 
 | link:../sustainabot/README.adoc[sustainabot]
 | Tier 1 Verifier
-| Sibling (ecological/economic standards) — reserved fleet slot, _not_ the standalone OikosBot (`hyperpolymath/oikosbot`)
+| Sibling (ecological/economic analysis; wider identity OikosBot) — adapter slot reserved
 
 | glambot
 | Tier 2

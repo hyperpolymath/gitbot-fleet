@@ -1,0 +1,58 @@
+# This workflow is managed by gh actions-lock.
+# SPDX-License-Identifier: MPL-2.0
+# This workflow is managed by gh actions-lock.
+# This workflow is managed by gh actions-lock.
+# Instant Forge Sync - Triggers propagation to all forges on push/release
+name: Instant Sync
+
+on:
+  push:
+    branches: [main, master]
+  release:
+    types: [published]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Presence-gate the FARM_DISPATCH_TOKEN secret. Without this, forks /
+    # PR-from-fork runs reach the dispatch step with an empty token and
+    # fail with an opaque 401 — see hypatia `secret_action_without_presence_gate`.
+    # Hoisted to job-level so the gate covers any future steps that also
+    # consume the secret.
+    env:
+      HAS_TOKEN: ${{ secrets.FARM_DISPATCH_TOKEN != '' }}
+    steps:
+      - name: Harden credential-bearing runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c
+        with:
+          egress-policy: block
+          disable-telemetry: true
+          allowed-endpoints: >-
+            api.github.com:443
+      - name: Trigger Propagation
+        if: env.HAS_TOKEN == 'true'
+        uses: peter-evans/repository-dispatch@v4.0.1
+        with:
+          token: ${{ secrets.FARM_DISPATCH_TOKEN }}
+          repository: hyperpolymath/.git-private-farm
+          event-type: propagate
+          client-payload: |-
+            {
+              "repo": "${{ github.event.repository.name }}",
+              "ref": "${{ github.ref }}",
+              "sha": "${{ github.sha }}",
+              "forges": ""
+            }
+
+      - name: Confirm
+        if: env.HAS_TOKEN == 'true'
+        run: echo "::notice::Propagation triggered for ${{ github.event.repository.name }}"
+
+      - name: Skip-reason notice
+        if: env.HAS_TOKEN != 'true'
+        run: echo "::notice::FARM_DISPATCH_TOKEN unavailable in this context — propagation skipped (expected on forks / PRs from forks)."
