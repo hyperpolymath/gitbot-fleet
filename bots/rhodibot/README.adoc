@@ -33,7 +33,7 @@ its findings.
 
 * **RSR compliance checking** with 5 configurable policy packs (Minimal, Standard, Strict, Enterprise, Custom)
 * **14 file presence checks** across documentation, security, governance, and structure categories
-* **6 banned file pattern checks** enforcing the CCCP language policy (npm, yarn, pnpm, bun, Go)
+* **7 banned file pattern checks** enforcing the CCCP language policy (npm, yarn, legacy `bun.lockb`, Go) and repository structure
 * **Workflow validation** for required CI/CD workflows (hypatia-scan, codeql, scorecard)
 * **Author attribution validation** detecting incorrect `authors` fields in Cargo.toml
 * **License type validation** against an approved license list (PMPL, MIT, Apache-2.0, MPL-2.0)
@@ -208,19 +208,23 @@ Options:
 RSR-015 (`.machine_readable/bot_directives/`) is retired: its files were `.a2ml`, and
 the bot directives are the chora deed's `(bot-directives ...)` clause.
 
-=== Banned Patterns (6)
+=== Banned Patterns (7)
 
 [cols="2,3"]
 |===
 | File | Violation
 
-| package-lock.json | npm lock file (use Deno)
-| yarn.lock | Yarn lock file (use Deno)
-| pnpm-lock.yaml | pnpm lock file (use Deno)
-| bun.lockb | Bun lock file (use Deno)
+| .bot_directives | Legacy bot directives directory (use the chora deed's `(bot-directives ...)` clause)
+| package-lock.json | npm lock file (Node.js is banned; use Bun with package.json + bun.lock)
+| yarn.lock | Yarn lock file (yarn is banned; use Bun with package.json + bun.lock)
+| bun.lockb | Legacy binary Bun lock file (use the text bun.lock)
 | go.mod | Go module (use Rust)
 | go.sum | Go checksum (use Rust)
+| .well-known/security.txt | Legacy repository-root `.well-known/` (canonical location is `www/.well-known/`)
 |===
+
+The JS policy is Bun > Deno > pnpm. Only Node.js and yarn are banned, so
+`pnpm-lock.yaml` is not flagged.
 
 === Additional Checks
 

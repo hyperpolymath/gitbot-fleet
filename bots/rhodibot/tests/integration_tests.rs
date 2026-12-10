@@ -491,8 +491,18 @@ mod rsr_tests {
         let server = MockServer::start().await;
         let config = mock_config(&server.uri());
 
-        // Include banned files (go.mod, package-lock.json)
-        let files = &["README.adoc", "LICENSE", "go.mod", "package-lock.json"];
+        // Include banned files (go.mod, package-lock.json, yarn.lock) and the
+        // allowed Bun-first manifest plus the pnpm fallback lockfile.
+        let files = &[
+            "README.adoc",
+            "LICENSE",
+            "go.mod",
+            "package-lock.json",
+            "yarn.lock",
+            "package.json",
+            "bun.lock",
+            "pnpm-lock.yaml",
+        ];
 
         mount_file_mocks(&server, "test-org", "test-repo", files).await;
 
@@ -526,6 +536,20 @@ mod rsr_tests {
             "should have a package-lock.json ban check"
         );
         assert_eq!(npm_check.unwrap().status, CheckStatus::Warn);
+
+        let yarn_check = report.checks.iter().find(|c| c.name == "no-yarn.lock");
+        assert!(yarn_check.is_some(), "should have a yarn.lock ban check");
+        assert_eq!(yarn_check.unwrap().status, CheckStatus::Warn);
+
+        // Policy is Bun > Deno > pnpm: pnpm-lock.yaml, package.json and
+        // bun.lock are allowed and must not produce a ban check.
+        for allowed in ["pnpm-lock.yaml", "package.json", "bun.lock"] {
+            let name = format!("no-{allowed}");
+            assert!(
+                !report.checks.iter().any(|c| c.name == name),
+                "{allowed} is allowed by the Bun-first policy and must not be banned"
+            );
+        }
     }
 
     #[tokio::test]
