@@ -3,10 +3,10 @@
   "sources": [
     {
       "repository": "metadatastician/standards",
-      "commit": "ea2f4d8a886585ed442687ae63d4ad7493379ba4",
+      "commit": "d465b1ad6db94a24ae76d97399cbce9a840b893b",
       "path": ".github/workflows/governance-reusable.yml",
-      "blob": "8ac530b97d18f7d91972de91c448b7b44c055dfb",
-      "content_sha256": "3b7b753935d0d40f8b854e1b337d7aced884eef60e139292533fdf9f4517577d",
+      "blob": "3a08022ebe656887c789c3dd607ab516432618e1",
+      "content_sha256": "c0ca20fe769175ab5100e21e9d2346903f73fb465334cf6676eb07fd0b3c1720",
       "role": "active",
       "callers": [
         {
@@ -19,216 +19,300 @@
         {
           "kind": "step",
           "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-          "line": 51
+          "line": 67
         },
         {
           "kind": "step",
           "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-          "line": 77
+          "line": 93
         },
         {
           "kind": "step",
           "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-          "line": 118
+          "line": 134
         },
         {
           "kind": "step",
           "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-          "line": 138
+          "line": 154
         },
         {
           "kind": "step",
           "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-          "line": 164
+          "line": 180
         },
         {
           "kind": "step",
           "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-          "line": 184
+          "line": 200
         },
         {
           "kind": "step",
           "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-          "line": 207
+          "line": 233
         },
         {
           "kind": "step",
           "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-          "line": 227
+          "line": 254
         },
         {
           "kind": "step",
           "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-          "line": 279
+          "line": 288
         },
         {
           "kind": "step",
           "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-          "line": 343
+          "line": 302
         },
         {
           "kind": "step",
-          "ref": "erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124",
-          "line": 349
+          "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "line": 333
+        },
+        {
+          "kind": "step",
+          "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "line": 348
+        },
+        {
+          "kind": "step",
+          "ref": "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6",
+          "line": 360
+        },
+        {
+          "kind": "step",
+          "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "line": 386
+        },
+        {
+          "kind": "step",
+          "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "line": 400
+        },
+        {
+          "kind": "step",
+          "ref": "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6",
+          "line": 413
+        },
+        {
+          "kind": "step",
+          "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "line": 449
+        },
+        {
+          "kind": "step",
+          "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "line": 468
+        },
+        {
+          "kind": "step",
+          "ref": "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6",
+          "line": 476
+        },
+        {
+          "kind": "step",
+          "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "line": 518
+        },
+        {
+          "kind": "step",
+          "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "line": 543
         },
         {
           "kind": "step",
           "ref": "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
-          "line": 376
+          "line": 574
         },
         {
           "kind": "step",
-          "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-          "line": 446
-        },
-        {
-          "kind": "step",
-          "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-          "line": 544
-        },
-        {
-          "kind": "step",
-          "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "ref": "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6",
           "line": 590
         },
         {
           "kind": "step",
-          "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-          "line": 885
+          "ref": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+          "line": 648
         },
         {
           "kind": "step",
           "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-          "line": 916
+          "line": 682
+        },
+        {
+          "kind": "step",
+          "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "line": 702
+        },
+        {
+          "kind": "step",
+          "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "line": 782
+        },
+        {
+          "kind": "step",
+          "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "line": 846
+        },
+        {
+          "kind": "step",
+          "ref": "erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124",
+          "line": 855
+        },
+        {
+          "kind": "step",
+          "ref": "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "line": 882
+        },
+        {
+          "kind": "step",
+          "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "line": 952
+        },
+        {
+          "kind": "step",
+          "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "line": 1050
+        },
+        {
+          "kind": "step",
+          "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "line": 1096
+        },
+        {
+          "kind": "step",
+          "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "line": 1391
+        },
+        {
+          "kind": "step",
+          "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "line": 1422
         },
         {
           "kind": "step",
           "ref": "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6",
-          "line": 934
+          "line": 1440
         },
         {
           "kind": "step",
           "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-          "line": 962
+          "line": 1468
         },
         {
           "kind": "step",
           "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-          "line": 1204
-        },
-        {
-          "kind": "step",
-          "ref": "editorconfig-checker/action-editorconfig-checker@51f63319f592f97930c73d9c46184d20bd206393",
-          "line": 1251
+          "line": 1710
         },
         {
           "kind": "step",
           "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-          "line": 1278
+          "line": 1817
         },
         {
           "kind": "step",
           "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-          "line": 1393
+          "line": 1932
         },
         {
           "kind": "step",
           "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-          "line": 1474
+          "line": 2013
         },
         {
           "kind": "step",
           "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-          "line": 1487
+          "line": 2026
         },
         {
           "kind": "step",
           "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-          "line": 1596
+          "line": 2135
         },
         {
           "kind": "step",
           "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-          "line": 1636
+          "line": 2175
         },
         {
           "kind": "step",
           "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-          "line": 1655
+          "line": 2194
         },
         {
           "kind": "step",
           "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-          "line": 1787
+          "line": 2354
         },
         {
           "kind": "step",
           "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-          "line": 1815
+          "line": 2382
         },
         {
           "kind": "step",
           "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-          "line": 1832
+          "line": 2399
         },
         {
           "kind": "step",
           "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-          "line": 1860
+          "line": 2427
         },
         {
           "kind": "step",
           "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-          "line": 1880
+          "line": 2447
         },
         {
           "kind": "step",
           "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-          "line": 1904
+          "line": 2471
         },
         {
           "kind": "step",
           "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-          "line": 1966
+          "line": 2533
         },
         {
           "kind": "step",
           "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-          "line": 1990
+          "line": 2557
         },
         {
           "kind": "step",
           "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-          "line": 2053
+          "line": 2620
         },
         {
           "kind": "step",
           "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-          "line": 2073
+          "line": 2640
         },
         {
           "kind": "step",
           "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-          "line": 2109
+          "line": 2676
         },
         {
           "kind": "step",
           "ref": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-          "line": 2141
+          "line": 2708
         },
         {
           "kind": "step",
           "ref": "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6",
-          "line": 2152
+          "line": 2719
         },
         {
           "kind": "step",
           "ref": "denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed",
-          "line": 2157
+          "line": 2724
         }
       ],
-      "source_url": "https://github.com/metadatastician/standards/blob/ea2f4d8a886585ed442687ae63d4ad7493379ba4/.github/workflows/governance-reusable.yml",
-      "local_file": "C:\\Users\\sudoodle\\OneDrive\\Documents\\ChatGPT\\TYPE THEORY\\echo-reader-compat-20261106\\closure-cycle-20261107\\sources\\metadatastician\\standards\\ea2f4d8a886585ed442687ae63d4ad7493379ba4\\.github\\workflows\\governance-reusable.yml"
+      "source_url": "https://github.com/metadatastician/standards/blob/d465b1ad6db94a24ae76d97399cbce9a840b893b/.github/workflows/governance-reusable.yml"
     },
     {
       "repository": "metadatastician/standards",

@@ -412,6 +412,67 @@ mod claims_analyzer {
     }
 
     #[test]
+    fn test_file_references_are_reported_as_what_they_are() {
+        // One ambiguous bare name, one genuinely missing file, one code
+        // identifier, one unique file. Each gets its own verdict.
+        let (_temp, path) = setup_test_repo();
+        fs::create_dir_all(path.join("docs")).unwrap();
+        fs::create_dir_all(path.join("proofs")).unwrap();
+        fs::create_dir_all(path.join("tutorial")).unwrap();
+        fs::write(path.join("proofs/Smoke.agda"), "module Smoke where\n").unwrap();
+        fs::write(path.join("tutorial/Smoke.agda"), "module Smoke where\n").unwrap();
+        fs::write(path.join("proofs/Unique.agda"), "module Unique where\n").unwrap();
+        fs::write(
+            path.join("docs/note.adoc"),
+            "Pinned in `Smoke.agda`, see Gone.agda, and in `IsMediator.coherent`; \
+             also see `Unique.agda`.\n",
+        )
+        .unwrap();
+
+        let mut config = default_config();
+        config.claims.verify_docs = true;
+        let result = ClaimsAnalyzer.analyze(&path, &config).unwrap();
+
+        let broken: Vec<_> = result
+            .findings
+            .iter()
+            .filter(|f| f.id == "CLM-006")
+            .collect();
+        assert_eq!(broken.len(), 1, "only the genuinely missing file is broken");
+        assert!(broken[0].message.contains("Gone.agda"));
+
+        let ambiguous: Vec<_> = result
+            .findings
+            .iter()
+            .filter(|f| f.id == "CLM-011")
+            .collect();
+        assert_eq!(ambiguous.len(), 1);
+        assert_eq!(ambiguous[0].severity, Severity::Info);
+        assert!(ambiguous[0].message.contains("Smoke.agda"));
+        assert!(ambiguous[0].message.contains("proofs/Smoke.agda"));
+        assert!(ambiguous[0].message.contains("tutorial/Smoke.agda"));
+        assert!(
+            !ambiguous[0].message.contains("non-existent"),
+            "an ambiguous name exists; it must not be called non-existent"
+        );
+
+        assert!(
+            !result
+                .findings
+                .iter()
+                .any(|f| f.message.contains("IsMediator")),
+            "a code identifier is not a file reference"
+        );
+        assert!(
+            !result
+                .findings
+                .iter()
+                .any(|f| f.message.contains("Unique.agda")),
+            "a unique file resolves"
+        );
+    }
+
+    #[test]
     fn test_missing_changelog() {
         let (_temp, path) = setup_test_repo();
         fs::write(path.join("README.md"), "# Project\n").unwrap();
@@ -1175,5 +1236,45 @@ mod integration {
         assert_eq!(result.total_errors(), 1);
         assert_eq!(result.total_warnings(), 1);
         assert!(result.should_block_release());
+    }
+}
+
+// ============================================================================
+// Rule identifiers
+// ============================================================================
+mod rule_identifiers {
+    /// One finding id must mean one thing. Consumers (the fleet report-back
+    /// adapter forwards `id` as `rule_id`) select on it, so two analyzers or
+    /// checks sharing an id with different titles are indistinguishable.
+    #[test]
+    fn each_finding_id_has_exactly_one_title() {
+        let finding_new = regex::Regex::new(
+            r#"Finding::new\(\s*"([A-Z0-9]+(?:-[A-Z0-9]+)+)"\s*,\s*"([^"]+)"\s*,"#,
+        )
+        .unwrap();
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/analyzers");
+        let mut titles: std::collections::BTreeMap<String, std::collections::BTreeSet<String>> =
+            std::collections::BTreeMap::new();
+        let mut seen = 0usize;
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_none_or(|e| e != "rs") {
+                continue;
+            }
+            let source = std::fs::read_to_string(&path).unwrap();
+            for cap in finding_new.captures_iter(&source) {
+                seen += 1;
+                titles
+                    .entry(cap[1].to_string())
+                    .or_default()
+                    .insert(cap[2].to_string());
+            }
+        }
+        assert!(
+            seen > 20,
+            "pattern should see the analyzers' findings ({seen})"
+        );
+        let clashes: Vec<_> = titles.iter().filter(|(_, t)| t.len() > 1).collect();
+        assert!(clashes.is_empty(), "ids with several titles: {clashes:?}");
     }
 }
