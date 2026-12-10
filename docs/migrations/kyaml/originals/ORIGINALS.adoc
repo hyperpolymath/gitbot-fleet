@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: MPL-2.0
+= KYAML migration original YAML snapshot
+
+This directory is the pre-migration rollback copy for every tracked repository
+`.yml` and `.yaml` file captured at the start of the KYAML migration. Paths under
+this directory are relative to the repository root; for example,
+`originals/.github/workflows/ci.yml` is the backup of
+`.github/workflows/ci.yml`.
+
+* `PATHS.txt` is the complete source-relative path inventory.
+* `SHA256SUMS` validates the preserved copies (run `sha256sum -c SHA256SUMS`
+  from this directory).
+* `../PLAN.adoc` is the staged migration plan and rollback procedure.
+
+Restore from the repository root with:
+
+[source,shell]
+----
+backup=docs/migrations/kyaml/originals
+while IFS= read -r path; do cp -p -- "$backup/$path" "$path"; done < "$backup/PATHS.txt"
+(cd "$backup" && sha256sum -c SHA256SUMS)
+----
+
+Do not run the formatter on this directory and do not overwrite these copies
+while the migration is in progress.

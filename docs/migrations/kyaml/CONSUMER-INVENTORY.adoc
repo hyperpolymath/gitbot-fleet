@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: MPL-2.0
+= YAML consumer inventory (Checkpoint 1)
+:toc:
+
+== Snapshot scope
+
+The baseline contains 49 tracked YAML files: 28 root GitHub workflow files, 7
+Robot Repo Automaton workflow files, and 14 other YAML files (configuration,
+Compose, deploy, templates, and a historical fixture). `originals/PATHS.txt` is
+the authoritative file-by-file list. This inventory identifies code that reads
+or writes YAML and tests tied to its conventional block layout; it is the
+migration checklist, not a claim that each individual semantic was validated.
+
+== Writers and editors requiring migration
+
+|===
+| Tool / family | Existing behavior | Migration requirement
+
+| `scripts/fix-fleet-enrolment.sh` and `scripts/lib/fleet-job.{inline,reusable}.yml`
+| Inserts YAML fragments with `awk`; identifies `fleet:` / `hypatia:` and edits
+  `needs:` using line/indentation patterns; tests assert exact block lines.
+| Convert to structured job insertion and dependency update; keep policy
+  checks, pin handling, artifact wiring checks, mode preservation, and failure
+  atomicity. Templates should become structured data or be parsed as a YAML
+  fragment. Update `tests/fix-fleet-enrolment-test.sh` to parse/compare data.
+
+| `scripts/fix-dependabot.sh`, `scripts/fix-dependabot-coverage.sh`
+| Creates Dependabot YAML with heredocs; the latter uses `yq` for structural
+  edits and idempotence.
+| Preserve structural behavior and require/verify the selected KYAML formatter
+  after writes. Retain `yq`-based semantics or migrate to the shared editor.
+
+| `scripts/fix-add-elixir-ci.sh`, `scripts/fix-sast-workflow.sh`
+| Generate whole workflows through heredocs.
+| Render generated workflow data through the shared KYAML writer; test semantic
+  equivalence and KYAML formatting.
+
+| `scripts/fix-codeql-cron-monthly.sh`, `scripts/fix-sonarqube-token-guard.sh`,
+  `scripts/fix-workflow-linter-spdx-rule.sh`,
+  `scripts/fix-workflow-permissions.sh`,
+  `scripts/fix-workflow-timeout-minutes.sh`,
+  `scripts/fix-rust-toolchain-input.sh`
+| Targeted line/regex/indentation edits.
+| Replace block-layout assumptions with structured selectors; preserve workflow
+  semantics, idempotence, and no-op behavior.
+
+| `scripts/fix-chapel-{chpl-llvm-export,manpath-guard,replace-chpl-about,runs-on-pin}.sh`,
+  `scripts/fix-http-to-https.sh`, `scripts/fix-secret-to-env.sh`,
+  `scripts/fix-shell-quoting.sh`, `scripts/fix-split-comment-keys.sh`,
+  `scripts/fix-unpinned-actions.sh`, `scripts/fix-lock-self-sha-refs.sh`,
+  `scripts/fix-stale-reusable-pin.sh`, `scripts/fix-stale-template-placeholders.sh`
+| Scan and/or edit workflow content as lines; some handle arbitrary text as well
+  as workflow YAML.
+| Separate YAML-field edits from source-text scanning. Do not rewrite scripts,
+  shell snippets, comments, or lock references merely because their text happens
+  to contain YAML-looking tokens. Add KYAML fixtures and exact behavior tests.
+
+| `scripts/fix-retired-descriptile-policy.sh`
+| Uses Ruby `YAML.safe_load` for selected YAML.
+| Confirm YAML 1.2/KYAML compatibility and round-trip data behavior; preserve
+  comments if it writes any YAML.
+|===
+
+== Readers, validators, and generators to verify
+
+* `scripts/check-lock-sync.sh` has a `yq` extraction path and Ruby/Psych
+  fallback; it extracts `uses:` references and compares lock closure.
+* `scripts/audit-lock-closure.sh`, `scripts/audit-pinned-reusable-sources.sh`,
+  `scripts/audit-workflow-lock-map.sh`, and `scripts/check-scanner-caller/`
+  inspect workflow/action references or delegated parsed facts. Verify each
+  path against flow-style maps, quoted values, document separators, and
+  multiline `run` strings.
+* `scripts/fleet-report-back.sh` extracts `PANIC_ATTACK_SHA` with `grep`; update
+  this reader to use parsed workflow data.
+* GitHub Actions consumes `.github/workflows/*.yml`; Dependabot, pre-commit,
+  Docker Compose, cloudflared, and ClusterFuzzLite consume other YAML files.
+  Validate each with its actual consumer after conversion.
+* Lock-managed workflow files must retain their action SHAs/comments and stay
+  synchronized with `.github/workflows/actions.lock` and the repository's lock
+  audit. KYAML formatting itself must never change pins.
+
+== Test suites tied to block form
+
+* `tests/fix-fleet-enrolment-test.sh` checks literal indentation and exact lines
+  in generated workflows; convert to semantic assertions and retain coverage of
+  all existing refusal, enrollment, pin, artifact, and idempotence cases.
+* `scripts/tests/fix-workflow-pins.sh` and
+  `scripts/tests/fix-workflow-resources.sh` use `grep`, `sed`, and `cmp` against
+  workflow source; migrate fixtures/assertions to parsed data where they inspect
+  YAML, retaining textual checks only for shell-block content.
+* `scripts/tests/pr-audit-workflows-test.sh`,
+  `scripts/tests/lock-closure-test.sh`,
+  `scripts/tests/pinned-reusable-sources-test.sh`,
+  `scripts/tests/pinned-source-entrypoints-test.sh`,
+  `scripts/tests/post-pin-bump-test.sh`,
+  `scripts/tests/scanner-caller-contract-test.sh`,
+  `scripts/tests/secret-scanner-migration-test.sh`,
+  `tests/template-drift-recipes-test.sh`, `tests/e2e.sh`, and the workflow
+  lock-map / report-back tests need to be run after their relevant consumers
+  are adapted.
+
+== Migration gate
+
+Before converting any production YAML, each writer/reader above must either be
+migrated or explicitly proven not to depend on block layout. The KYAML writer
+must be pinned and installed in CI. For every file, compare parsed values before
+and after conversion, then run the applicable consumer validator and an
+idempotent format check. Any unexplained semantic or test difference blocks the
+conversion; restore from `originals/` and retain the failing fixture as a
+regression test.

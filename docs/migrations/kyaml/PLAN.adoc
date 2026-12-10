@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: MPL-2.0
+= Repository YAML to KYAML migration plan
+:toc:
+
+== Goal
+
+Migrate the repository's tracked `.yml` and `.yaml` documents to Kubernetes
+KYAML while preserving their parsed data and the behavior of GitHub Actions,
+Dependabot, Compose, and other consumers. KYAML is a strict YAML dialect; this
+is a source-format migration, not permission to alter workflow behavior.
+
+== Checkpoint 0: preserve the baseline (complete)
+
+Before editing workflow tooling or formatting any YAML, the migration captured
+all 49 tracked `.yml` / `.yaml` files under
+`docs/migrations/kyaml/originals/`, preserving each source-relative path.
+
+* `originals/PATHS.txt` lists each original repository path.
+* `originals/SHA256SUMS` records hashes for the copies.
+* `originals/ORIGINALS.adoc` records how to verify and restore the baseline.
+
+The originals remain in the repository after conversion as the explicit
+rollback point. They are not formatter input.
+
+== Checkpoint 1: map every consumer (initial inventory complete)
+
+`CONSUMER-INVENTORY.adoc` records the 49-file split and the discovered YAML
+writers, readers, validators, and block-form tests. The detailed audit of each
+consumer's exact parse/edit behavior is still in progress. Baseline validation
+of the principal enrollment/template and workflow fixer suites currently passes:
+`tests/fix-fleet-enrolment-test.sh` (136),
+`scripts/tests/fix-workflow-pins.sh` (337), and
+`scripts/tests/fix-workflow-resources.sh` (93). These results establish a
+pre-adaptation baseline, not KYAML readiness. Classify each as a
+parser/semantic editor, formatter, or text-pattern consumer. Pay special
+attention to `scripts/fix-*.sh`, `dispatch-runner.sh`, workflow templates in
+`scripts/lib/`, and tests that grep for indentation or block-style keys. No YAML
+is converted until each writer has an adaptation plan and its existing
+behavior is covered by a test.
+
+== Checkpoint 2: build a structured edit boundary
+
+Add a shared workflow/YAML editing interface that treats YAML as data rather
+than relying on indentation-sensitive `grep` / `sed` / `awk`. The adapter must:
+
+. read both conventional YAML and KYAML;
+. perform narrowly scoped, idempotent workflow edits;
+. reject duplicate or ambiguous job/dependency structures rather than guessing;
+. serialize to KYAML through a pinned formatter;
+. preserve behavior and, where the selected library permits, comments;
+. emit actionable errors and leave the original file untouched on failure.
+
+Select and pin the parser/formatter pair only after a prototype passes semantic
+round-trip checks on this repository's workflow corpus. The formatter target is
+Kubernetes KYAML as specified by KEP-5295; formatter version/configuration must
+be recorded in the repository and provisioned in CI and documented for local
+use. The same adapter should be reusable by this repo's shell tools and tests.
+
+== Checkpoint 3: migrate writers and tests
+
+Adapt every workflow generator/editor to the structured boundary, including the
+fleet-enrolment fixer and its reusable/inline templates. Update tests to assert
+parsed data and behavior (job insertion, ordering/dependencies, pins,
+permissions, idempotence, and failure atomicity), not literal block indentation.
+Add KYAML fixtures and negative fixtures for malformed/ambiguous input.
+
+== Checkpoint 4: add the reusable Idris2 model
+
+Add a pure Idris2 model for workflow/job edits and their invariants in this
+repository. It will complement—not replace—the YAML parser/serializer. At
+minimum, model safe job insertion and `needs` updates; prove idempotence,
+uniqueness, and preservation of unrelated jobs/dependencies. Add runnable Idris2
+spec tests and a small JSON boundary so the shell adapter can consume
+machine-checkable results.
+
+Research found no KYAML parser/editor in either `hyperpolymath/proven-cicd-and-workflows`
+or `hyperpolymath/proven-tests-and-benches`. The former has the related Idris2
+`Proven.Lock` workflow dependency/pin model; the latter has Idris2 test/proof
+infrastructure. Keep this component dependency-light and document an integration
+contract for both projects. This session changes only `gitbot-fleet`; consuming
+it in those repositories requires follow-up changes on their own branches.
+
+== Checkpoint 5: convert and validate
+
+Convert the 49 YAML files only after Checkpoints 1–4 are ready. For every file,
+parse the original and converted forms and compare semantic values. Validate KYAML
+format and reformat idempotence; run the workflow/action linters, Compose checks,
+all affected fixer/generator tests, the full relevant shell test suite, and the
+Idris2 suite in a toolchain-equipped environment. Review the diff for behavioral
+changes, dropped comments, generated output drift, and accidental changes to
+lock-managed workflow pins before considering the migration complete.
+
+== Rollback
+
+To restore the original 49 YAML files from the repository root:
+
+[source,shell]
+----
+backup=docs/migrations/kyaml/originals
+while IFS= read -r path; do
+  cp -p -- "$backup/$path" "$path"
+done < "$backup/PATHS.txt"
+(cd "$backup" && sha256sum -c SHA256SUMS)
+----
+
+The original copies are not to be overwritten during formatting. If a migration
+stage fails, restore the affected source files with the command above, keep the
+backup intact, and fix the adapter/tests before retrying. Do not roll back the
+backup itself until the migration has been accepted and a separate retention
+decision is made.
