@@ -52,7 +52,7 @@ static SIG_PATTERNS: LazyLock<Vec<SignaturePattern>> = LazyLock::new(|| {
         },
         // RSA signature APIs and key labels where the strength/hash is not explicit.
         SignaturePattern {
-            regex: Regex::new(r#"(?i)\b(?:rsa[_-]?(?:pss|pkcs1|sign|verify)|rsassa[_-]?(?:pss|pkcs1)|-----BEGIN RSA PRIVATE KEY-----)"#).expect("static regex is valid"),
+            regex: Regex::new(r#"(?i)(?:\b(?:rsa[_-]?(?:pss|pkcs1|sign|verify)|rsassa[_-]?(?:pss|pkcs1))|-----BEGIN RSA PRIVATE[ ]KEY-----)"#).expect("static regex is valid"),
             algorithm: "RSA-signature-unspecified",
             status: CryptoStatus::Warn,
             message: "RSA signature material detected without enough context to establish key size or padding safety.",

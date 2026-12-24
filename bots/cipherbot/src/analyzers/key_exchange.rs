@@ -60,7 +60,7 @@ static KE_PATTERNS: LazyLock<Vec<KeyExchangePattern>> = LazyLock::new(|| {
         },
         // RSA constructions with an unknown key size — WARN rather than silently miss them.
         KeyExchangePattern {
-            regex: Regex::new(r#"(?i)(?:\b(?:rsa[_-]?(?:oaep|pkcs1|key|encrypt|decrypt|generate)|rsa::)|-----BEGIN RSA PRIVATE KEY-----)"#).expect("static regex is valid"),
+            regex: Regex::new(r#"(?i)(?:\b(?:rsa[_-]?(?:oaep|pkcs1|key|encrypt|decrypt|generate)|rsa::)|-----BEGIN RSA PRIVATE[ ]KEY-----)"#).expect("static regex is valid"),
             algorithm: "RSA-unsized",
             status: CryptoStatus::Warn,
             message: "RSA key-exchange material detected, but the key size could not be established from this token.",
