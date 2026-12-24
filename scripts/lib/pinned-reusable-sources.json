@@ -1182,7 +1182,9 @@
     "swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0": {
       "ref": "v2.9.3",
       "commit": "sha1-d1527c8f67ef9af357290475d4af4b0fab8f12e0",
-      "uses": []
+      "uses": [],
+      "owner_id": 580492,
+      "repo_id": 298565987
     },
     "taiki-e/install-action@ab49d3c64680143e184118bed66a46419fc15519": {
       "ref": "v2.90.5",
