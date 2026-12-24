@@ -11,7 +11,7 @@
 //! - IPv6 presence (AAAA records)
 //! - Zero trust (no internal IPs in public DNS)
 
-use crate::analyzers::{Analyzer, CryptoStatus, CryptoUsage};
+use crate::analyzers::{line_rule, scan_lines, Analyzer, CryptoStatus, CryptoUsage};
 use regex::Regex;
 use std::path::Path;
 use std::sync::LazyLock;
@@ -23,6 +23,8 @@ struct DnsPattern {
     message: &'static str,
     suggestion: Option<&'static str>,
 }
+
+line_rule!(DnsPattern);
 
 static DNS_PATTERNS: LazyLock<Vec<DnsPattern>> = LazyLock::new(|| {
     vec![
@@ -126,34 +128,11 @@ impl Analyzer for DnsAnalyzer {
     }
 
     fn analyze_content(&self, path: &Path, content: &str) -> Vec<CryptoUsage> {
-        let mut usages = Vec::new();
-
         if !is_dns_file(path) {
-            return usages;
+            return Vec::new();
         }
 
-        for (line_num, line) in content.lines().enumerate() {
-            let trimmed = line.trim();
-            if trimmed.starts_with(';') || trimmed.starts_with('#') || trimmed.starts_with("//") {
-                continue;
-            }
-
-            for pattern in DNS_PATTERNS.iter() {
-                if pattern.regex.is_match(line) {
-                    usages.push(CryptoUsage {
-                        algorithm: pattern.algorithm.to_string(),
-                        status: pattern.status,
-                        file: path.to_path_buf(),
-                        line: line_num + 1,
-                        matched_text: line.trim().to_string(),
-                        category: self.category().to_string(),
-                        message: pattern.message.to_string(),
-                        suggestion: pattern.suggestion.map(String::from),
-                    });
-                }
-            }
-        }
-        usages
+        scan_lines(path, content, self.category(), &[";", "#", "//"], &DNS_PATTERNS, |_, _| true)
     }
 }
 

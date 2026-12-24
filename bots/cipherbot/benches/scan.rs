@@ -23,5 +23,9 @@ fn main() {
         times.push(start.elapsed());
     }
     times.sort();
-    println!("median {:?} over {} lines", times[times.len() / 2], content.lines().count());
+    println!(
+        "median {:?} over {} lines",
+        times[times.len() / 2],
+        content.lines().count()
+    );
 }

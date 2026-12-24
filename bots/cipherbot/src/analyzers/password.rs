@@ -10,7 +10,7 @@
 //! | ACCEPT  | Argon2id (default params)          | OK                               |
 //! | PREFER  | Argon2id (512 MiB, 8 iter, 4 lanes)| Ideal — max GPU/ASIC resistance  |
 
-use crate::analyzers::{Analyzer, CryptoStatus, CryptoUsage};
+use crate::analyzers::{line_rule, scan_lines, Analyzer, CryptoStatus, CryptoUsage, CODE_COMMENTS};
 use regex::Regex;
 use std::path::Path;
 use std::sync::LazyLock;
@@ -22,6 +22,8 @@ struct PasswordPattern {
     message: &'static str,
     suggestion: Option<&'static str>,
 }
+
+line_rule!(PasswordPattern);
 
 static PASSWORD_PATTERNS: LazyLock<Vec<PasswordPattern>> = LazyLock::new(|| {
     vec![
@@ -99,30 +101,14 @@ impl Analyzer for PasswordAnalyzer {
     }
 
     fn analyze_content(&self, path: &Path, content: &str) -> Vec<CryptoUsage> {
-        let mut usages = Vec::new();
-
-        for (line_num, line) in content.lines().enumerate() {
-            let trimmed = line.trim();
-            if trimmed.starts_with("//") || trimmed.starts_with('#') || trimmed.starts_with("/*") {
-                continue;
-            }
-
-            for pattern in PASSWORD_PATTERNS.iter() {
-                if pattern.regex.is_match(line) {
-                    usages.push(CryptoUsage {
-                        algorithm: pattern.algorithm.to_string(),
-                        status: pattern.status,
-                        file: path.to_path_buf(),
-                        line: line_num + 1,
-                        matched_text: line.trim().to_string(),
-                        category: self.category().to_string(),
-                        message: pattern.message.to_string(),
-                        suggestion: pattern.suggestion.map(String::from),
-                    });
-                }
-            }
-        }
-        usages
+        scan_lines(
+            path,
+            content,
+            self.category(),
+            CODE_COMMENTS,
+            &PASSWORD_PATTERNS,
+            |_, _| true,
+        )
     }
 }
 
