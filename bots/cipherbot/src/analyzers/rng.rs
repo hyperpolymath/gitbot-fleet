@@ -9,7 +9,7 @@
 //! | ACCEPT  | /dev/urandom, getrandom()    | OK for seeding                       |
 //! | PREFER  | ChaCha20-DRBG (512-bit seed) | Ideal — SP 800-90Ar1                 |
 
-use crate::analyzers::{Analyzer, CryptoStatus, CryptoUsage};
+use crate::analyzers::{line_rule, scan_lines, Analyzer, CryptoStatus, CryptoUsage, CODE_COMMENTS};
 use regex::Regex;
 use std::path::Path;
 use std::sync::LazyLock;
@@ -21,6 +21,8 @@ struct RngPattern {
     message: &'static str,
     suggestion: Option<&'static str>,
 }
+
+line_rule!(RngPattern);
 
 static RNG_PATTERNS: LazyLock<Vec<RngPattern>> = LazyLock::new(|| {
     vec![
@@ -104,30 +106,14 @@ impl Analyzer for RngAnalyzer {
     }
 
     fn analyze_content(&self, path: &Path, content: &str) -> Vec<CryptoUsage> {
-        let mut usages = Vec::new();
-
-        for (line_num, line) in content.lines().enumerate() {
-            let trimmed = line.trim();
-            if trimmed.starts_with("//") || trimmed.starts_with('#') || trimmed.starts_with("/*") {
-                continue;
-            }
-
-            for pattern in RNG_PATTERNS.iter() {
-                if pattern.regex.is_match(line) {
-                    usages.push(CryptoUsage {
-                        algorithm: pattern.algorithm.to_string(),
-                        status: pattern.status,
-                        file: path.to_path_buf(),
-                        line: line_num + 1,
-                        matched_text: line.trim().to_string(),
-                        category: self.category().to_string(),
-                        message: pattern.message.to_string(),
-                        suggestion: pattern.suggestion.map(String::from),
-                    });
-                }
-            }
-        }
-        usages
+        scan_lines(
+            path,
+            content,
+            self.category(),
+            CODE_COMMENTS,
+            &RNG_PATTERNS,
+            |_, _| true,
+        )
     }
 }
 
