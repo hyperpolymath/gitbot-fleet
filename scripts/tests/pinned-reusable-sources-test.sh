@@ -284,5 +284,46 @@ for variant in main-good main-wrong-blob; do
   if [[ "$valid" == 1 ]]; then PASS=$((PASS+1)); printf 'PASS: %s entrypoint authenticates catalog (exit %s)\n' "$variant" "$rc"
   else FAIL=$((FAIL+1)); printf 'FAIL: %s entrypoint did not enforce source authentication (exit %s)\n' "$variant" "$rc"; cat "$CASE/main.json" "$CASE/main.stderr"; fi
 done
+
+# Fetch retry: a fake git fails the first FAKE_FAILS fetches, then copies from
+# the fixture repository. Everything else is passed to the real git.
+FAKE="$WORK/fake-git"; mkdir "$FAKE"
+cat > "$FAKE/git" <<'SH'
+#!/usr/bin/env bash
+bare=""; fetch=0; prev=""
+for arg in "$@"; do
+  [[ "$prev" == --git-dir ]] && bare="$arg"
+  [[ "$arg" == fetch ]] && fetch=1
+  prev="$arg"
+done
+if [[ "$fetch" == 0 ]]; then exec "$REAL_GIT" "$@"; fi
+echo x >> "$FAKE_COUNT"
+if [[ "$(wc -l < "$FAKE_COUNT")" -le "$FAKE_FAILS" ]]; then
+  printf 'fatal: simulated transport failure\n::error::not a workflow command\n' >&2; exit 128
+fi
+exec "$REAL_GIT" --git-dir "$bare" fetch --quiet "$FAKE_ORIGIN" "${!#}"
+SH
+chmod +x "$FAKE/git"
+fetch_check() {
+  local label="$1" fails="$2" want_rc="$3" want_count="$4" rc=0 count
+  case_fixture "fetch-$fails"
+  rm -rf "$CASE/cache/org/reusable.git"
+  : > "$CASE/count"
+  REAL_GIT="$(command -v git)" FAKE_COUNT="$CASE/count" FAKE_FAILS="$fails" FAKE_ORIGIN="$BASE/cache/org/reusable.git" \
+    PATH="$FAKE:$PATH" timeout 60s bash "$ROOT/scripts/audit-pinned-reusable-sources.sh" --repo-root "$CASE/repo" \
+    --receipts "$CASE/repo/receipts.tsv" --cache "$CASE/cache" --fetch-sources > "$CASE/out" 2> "$CASE/err" || rc=$?
+  count="$(wc -l < "$CASE/count")"
+  if [[ "$rc" == "$want_rc" && "$count" == "$want_count" ]] &&
+     { [[ "$fails" == 0 ]] || grep -q 'simulated transport failure' "$CASE/err"; } &&
+     ! grep -q '^::' "$CASE/out" "$CASE/err" &&
+     { [[ "$want_rc" == 0 ]] || grep -q 'SOURCE-MISSING.*simulated transport failure' "$CASE/out"; }; then
+    PASS=$((PASS+1)); printf 'PASS: %s (exit %s, %s fetches)\n' "$label" "$rc" "$count"
+  else
+    FAIL=$((FAIL+1)); printf 'FAIL: %s (exit %s, %s fetches)\n' "$label" "$rc" "$count"; cat "$CASE/out" "$CASE/err"
+  fi
+}
+fetch_check 'first fetch succeeds without retry' 0 0 1
+fetch_check 'one failed fetch is retried and reported' 1 0 2
+fetch_check 'persistent fetch failure stays NOT RUN with git reason' 99 2 3
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [[ "$FAIL" == 0 ]]
