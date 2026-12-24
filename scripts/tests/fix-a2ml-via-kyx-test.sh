@@ -609,6 +609,11 @@ fromcorpus() { # fixture dir -> fresh git repo copied from it
   local fixture="$1"
   [[ -d "$CORPUS/$fixture" ]] || { echo "NOT RUN: missing fixture $CORPUS/$fixture" >&2; exit 2; }
   local r="$TMP/corpus-$fixture"; rm -rf "$r"; mkdir -p "$r"; cp -a "$CORPUS/$fixture/." "$r/"
+  # No A2ML file may be committed, so the firing specimen is written here.
+  if [[ "$fixture" == fixture-firing ]]; then
+    mkdir -p "$r/.machine_readable/descriptiles"
+    printf '%s\n' "$SOURCE" > "$r/.machine_readable/descriptiles/ECOSYSTEM.a2ml"
+  fi
   git -C "$r" init -q; git -C "$r" config user.email t@t; git -C "$r" config user.name t
   git -C "$r" add -A; git -C "$r" commit -qm fixture; printf '%s\n' "$r"
 }

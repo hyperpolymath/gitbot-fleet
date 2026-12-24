@@ -4,13 +4,14 @@
 # Exit: 0 ran, every required outcome observed · 1 ran, wrong outcome (an assertion
 # failed) · 2 NO CHECK PERFORMED (missing bun/fixture, harness crash); never 0 or 1.
 # Declared defect class: a source value absent from the deed (value loss).
-# Fixtures: scripts/tests/corpus/a2ml-kyx/census/{silence,fixture-firing}.a2ml
+# Fixtures: the specimens below (written at run time: no A2ML file may be
+# committed) judged against scripts/tests/corpus/a2ml-kyx/census/*.ast.json
 # Usage: bash scripts/tests/a2ml-census-test.sh (Bun only; normally < 5s).
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 command -v bun >/dev/null || { echo 'NOT RUN: needs bun' >&2; exit 2; }
 CORPUS="$ROOT/scripts/tests/corpus/a2ml-kyx/census"
-for f in silence.a2ml fixture-firing.a2ml deed.ast.json; do
+for f in deed.ast.json deed-generated.ast.json; do
   [[ -f "$CORPUS/$f" ]] || { echo "NOT RUN: missing fixture $CORPUS/$f" >&2; exit 2; }
 done
 CENSUS="$ROOT/scripts/lib/a2ml-census.js" CORPUS="$CORPUS" bun run - <<'JS'
@@ -144,21 +145,28 @@ try {
 // Committed fixture pair. SILENCE: clean input must not fire (a fire is a harness fault).
 // FIRING: a specimen of the declared class must fire (silence is a payload fault).
 {
-  const run = src => spawnSync('bun', [process.env.CENSUS, 'check', join(process.env.CORPUS, src), join(process.env.CORPUS, 'deed.ast.json')], { encoding: 'utf8' });
-  const quiet = run('silence.a2ml');
+  const specimens = mkdtempSync(join(tmpdir(), 'a2ml-specimens-'));
+  process.on('exit', () => rmSync(specimens, { recursive: true, force: true }));
+  const specimen = (name, body) => { const p = join(specimens, name); writeFileSync(p, `# SPDX-License-Identifier: MPL-2.0\n${body}`); return p; };
+  const silence = specimen('silence.a2ml', 'name = "kept"\n');
+  const firing = specimen('fixture-firing.a2ml', 'name = "kept"\nextra = "never mapped"\n');
+  const generatedSilence = specimen('generated-silence.a2ml', 'name = "kept"\n');
+  const generatedFiring = specimen('generated-firing.a2ml', 'name = "kept"\nnote = "demo"\n');
+  const run = src => spawnSync('bun', [process.env.CENSUS, 'check', src, join(process.env.CORPUS, 'deed.ast.json')], { encoding: 'utf8' });
+  const quiet = run(silence);
   if (quiet.status !== 0) harnessFault(`silence fixture fired or crashed (status ${quiet.status}): ${quiet.stderr}`);
   console.log('PASS: silence fixture: clean source does not fire'); passed++;
   // Generated deed fields (canonical-name, ...) must not satisfy source values.
-  const gen = src => spawnSync('bun', [process.env.CENSUS, 'check', join(process.env.CORPUS, src), join(process.env.CORPUS, 'deed-generated.ast.json')], { encoding: 'utf8' });
-  const genQuiet = gen('generated-silence.a2ml');
+  const gen = src => spawnSync('bun', [process.env.CENSUS, 'check', src, join(process.env.CORPUS, 'deed-generated.ast.json')], { encoding: 'utf8' });
+  const genQuiet = gen(generatedSilence);
   if (genQuiet.status !== 0) harnessFault(`generated-field silence fixture fired or crashed (status ${genQuiet.status}): ${genQuiet.stderr}`);
   console.log('PASS: generated-field silence fixture: a mapped value does not fire'); passed++;
   test('generated-field firing fixture: a source note equal to the canonical name is NOT satisfied by it', () => {
-    const r = gen('generated-firing.a2ml');
+    const r = gen(generatedFiring);
     assert.equal(r.status, 1); assert.deepEqual(JSON.parse(r.stdout).missing, ['demo']);
   });
   test('firing fixture: value loss is reported (exit 1, missing = ["never mapped"])', () => {
-    const r = run('fixture-firing.a2ml');
+    const r = run(firing);
     assert.equal(r.status, 1); assert.deepEqual(JSON.parse(r.stdout).missing, ['never mapped']);
   });
 }
