@@ -654,7 +654,7 @@ for mode in skip-worktree assume-unchanged; do
   git -C "$r" update-index "--$mode" -- "$t"; rm -f "$r/$t"
   run "$r"
   check "$mode target: refused, exit 2" 2 "$RC"
-  check "$mode target: nothing created or staged" "|" "$(test -e "$r/$t" && echo present)|$(staged "$r")"
+  check "$mode target: nothing created or staged" "|" "$([[ -e "$r/$t" ]] && echo present)|$(staged "$r")"
   check "$mode target: the reason names the index" 1 "$(jq '[.refused[] | select(.reasons[0]|contains("already tracked"))] | length' "$REPORT/a2ml-report.json")"
 done
 
