@@ -177,7 +177,7 @@ fn test_verifiers_complete() {
 
     assert!(!ctx.verifiers_complete());
 
-    // Complete all verifiers (Rhodibot, Echidnabot, Sustainabot, Panicbot)
+    // Complete all verifiers (Rhodibot, Echidnabot, Sustainabot, Panicbot, Ponsbot)
     ctx.start_bot(BotId::Rhodibot).unwrap();
     ctx.complete_bot(BotId::Rhodibot, 0, 0, 5).unwrap();
 
@@ -189,6 +189,11 @@ fn test_verifiers_complete() {
 
     ctx.start_bot(BotId::Panicbot).unwrap();
     ctx.complete_bot(BotId::Panicbot, 0, 0, 5).unwrap();
+
+    assert!(!ctx.verifiers_complete());
+
+    ctx.start_bot(BotId::Ponsbot).unwrap();
+    ctx.complete_bot(BotId::Ponsbot, 0, 0, 5).unwrap();
 
     assert!(ctx.verifiers_complete());
 }
