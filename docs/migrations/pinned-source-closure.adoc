@@ -76,7 +76,8 @@ is new.
 
 `scripts/audit-pinned-reusable-sources.sh` fetches only when explicitly invoked
 with `--fetch-sources`. It reads published sources over HTTPS into a separate
-bare Git cache. Fetched code is never checked out or executed. Git configuration,
+bare Git cache. A failed fetch is tried three times in all, and each failure
+prints the reason Git gave. Fetched code is never checked out or executed. Git configuration,
 replacement refs, source-rewriting settings and source-path file modes are
 checked within the verifier's supported profile.
 
