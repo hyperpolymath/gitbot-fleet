@@ -28,7 +28,7 @@ jobs:
             echo "Pinned-source closure did not pass: $CLOSURE_RESULT" >&2
             exit 1
           fi
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Audit workflow lock auditor dependencies
         run: |
           set -euo pipefail
@@ -71,7 +71,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set source cache
         run: printf 'PINNED_SOURCE_CACHE=%s/fleet-pinned-sources\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
       - name: Test pinned-source failure modes
@@ -162,7 +162,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Validate the departures ledger
         run: bash scripts/departures.sh validate
       - name: Check no departure has resolved (a resolved row must be pruned)

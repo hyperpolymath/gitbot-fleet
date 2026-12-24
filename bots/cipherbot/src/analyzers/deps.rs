@@ -7,7 +7,7 @@
 //! - JS: `crypto-js` (weak defaults), `node-forge` (historical vulns)
 //! - Recommends: `rustls` over `openssl`, `@noble/*` over legacy JS crypto
 
-use crate::analyzers::{Analyzer, CryptoStatus, CryptoUsage};
+use crate::analyzers::{line_rule, scan_lines, Analyzer, CryptoStatus, CryptoUsage, CODE_COMMENTS};
 use regex::Regex;
 use std::path::Path;
 use std::sync::LazyLock;
@@ -21,6 +21,8 @@ struct DepPattern {
     /// Only match in specific file types.
     file_ext: Option<&'static str>,
 }
+
+line_rule!(DepPattern);
 
 static DEP_PATTERNS: LazyLock<Vec<DepPattern>> = LazyLock::new(|| {
     vec![
@@ -94,7 +96,6 @@ impl Analyzer for DependencyAnalyzer {
     }
 
     fn analyze_content(&self, path: &Path, content: &str) -> Vec<CryptoUsage> {
-        let mut usages = Vec::new();
         let ext = path
             .extension()
             .and_then(|e| e.to_str())
@@ -110,38 +111,12 @@ impl Analyzer for DependencyAnalyzer {
             "Cargo.toml" | "package.json" | "Gemfile" | "requirements.txt" | "go.mod"
         );
         if !is_manifest {
-            return usages;
+            return Vec::new();
         }
 
-        for (line_num, line) in content.lines().enumerate() {
-            let trimmed = line.trim();
-            if trimmed.starts_with("//") || trimmed.starts_with('#') || trimmed.starts_with("/*") {
-                continue;
-            }
-
-            for pattern in DEP_PATTERNS.iter() {
-                // Check file extension filter
-                if let Some(required_ext) = pattern.file_ext {
-                    if ext != required_ext {
-                        continue;
-                    }
-                }
-
-                if pattern.regex.is_match(line) {
-                    usages.push(CryptoUsage {
-                        algorithm: pattern.algorithm.to_string(),
-                        status: pattern.status,
-                        file: path.to_path_buf(),
-                        line: line_num + 1,
-                        matched_text: line.trim().to_string(),
-                        category: self.category().to_string(),
-                        message: pattern.message.to_string(),
-                        suggestion: pattern.suggestion.map(String::from),
-                    });
-                }
-            }
-        }
-        usages
+        scan_lines(path, content, self.category(), CODE_COMMENTS, &DEP_PATTERNS, |pattern, _| {
+            pattern.file_ext.is_none_or(|required| ext == required)
+        })
     }
 }
 
