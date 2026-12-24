@@ -8,7 +8,7 @@ denojs = "latest"
 # Package managers
 pnpm = "latest"
 cargo = "latest"
-go-task = "latest"
+just = "latest"
 
 # Formatting & Linting
 shfmt = "latest"
@@ -31,7 +31,6 @@ gnu-grep = "latest"
 
 # Task runner alias
 [alias]
-task = "go-task"
 
 # Runnable tasks. The root has no Cargo.toml, so run from the crate.
 # Prettier is not a mise tool: it needs Node, which is banned by

@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MPL-2.0
+#
+# JCS-canonical JSON (RFC 8785: key-sorted, compact, one final LF) per the
+# estate JSON policy. Prettier would re-indent it and break the canonical
+# form, so it must never rewrite these files.
+.gitbot-fleet/enrolment.json
+.gitbot-fleet/report-backs/*.json
+.hypatia-baseline.json
+bots/echidnabot/FLEET-SYNC.json
+bots/finishingbot/tests/fixtures/pr_readiness/*.json

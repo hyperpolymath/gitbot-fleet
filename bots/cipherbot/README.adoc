@@ -69,7 +69,69 @@ Proactive cryptographic attestation. No MD5, no SHA-1, no SHA-256 alone. Post-qu
 
 == Analyzers
 
-Cipherbot includes 11 cryptographic analyzers, each detecting specific categories of cryptographic usage with severity classifications (REJECT, WARN, ACCEPT, PREFER, FALLBACK).
+Cipherbot registers 11 analyzers in one shared registry. `scan`, `analyze`, and the fleet report-back scan invoke the full registry; each analyzer emits findings into one of six fleet categories. The checks use targeted text patterns and filename/manifest checks, not full language parsers or proof of cryptographic behavior. A clean scan therefore means “none of the configured patterns matched,” not “all crypto usage is safe.”
+
+=== Analyzer coverage and fleet categories
+
+[cols="1,2,2",options="header"]
+|===
+| Analyzer | What it examines | Fleet category
+
+| Hashing
+| Text patterns for known hash names/API forms
+| `crypto/deprecated`
+
+| Symmetric encryption
+| Text patterns for weak cipher names/modes
+| `crypto/deprecated`
+
+| Key exchange
+| Text patterns for weak/classical key exchange names
+| `crypto/pq-vulnerable`
+
+| Signatures
+| Text patterns for weak/classical signature names
+| `crypto/pq-vulnerable`
+
+| Password hashing
+| Password-hash API/name patterns
+| `crypto/weak`
+
+| TLS/protocol
+| Protocol/version and insecure transport patterns
+| `crypto/protocol`
+
+| RNG
+| Known non-cryptographic RNG API patterns
+| `crypto/weak`
+
+| Dependency audit
+| Supported dependency manifests only
+| `crypto/dependency`
+
+| Configuration
+| Supported config files and crypto/security setting patterns
+| `crypto/config`
+
+| DNS
+| DNS zone-record patterns (SPF, DMARC, SSHFP, TLSA, etc.)
+| `crypto/protocol`
+
+| Infrastructure-as-code
+| Supported infrastructure files and configuration patterns
+| `crypto/config`
+|===
+
+Coverage tests (`tests/category_coverage_test.rs` and
+`tests/crypto_family_coverage_test.rs`) supply a representative positive input
+for every analyzer and exercise RSA, elliptic-curve, and lattice-based KEM and
+signature names. They check registry membership, detection, and category
+routing. The detectors include common RSA constructions/key labels; named
+elliptic curves and ECDH/ECDSA; and ML-KEM/Kyber, ML-DSA/Dilithium, NTRU,
+FrodoKEM, and Falcon/FN-DSA names. Findings preserve the family/algorithm label
+and are categorized as `crypto/pq-vulnerable` for key exchange/signature
+findings. This is a tested pattern-coverage baseline, not exhaustive detection
+of every API, alias, encoding, key format, or language-specific construction.
 
 === 1. Hash Function Analyzer
 

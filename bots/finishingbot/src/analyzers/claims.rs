@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2025 Jonathan D.A. Jewell
 //! Claim verification analyzer
 
-use super::references::resolve_local_reference;
+use super::references::{resolve_reference, Resolution};
 use super::{AnalysisResult, Analyzer, Finding, Severity};
 use crate::config::Config;
 use crate::error::Result;
@@ -28,6 +28,24 @@ fn line_of(content: &str, at: usize) -> &str {
     let start = content[..at].rfind('\n').map_or(0, |i| i + 1);
     let end = content[at..].find('\n').map_or(content.len(), |i| at + i);
     &content[start..end]
+}
+
+/// At most this many ambiguous candidates are named in a finding.
+const MAX_LISTED_CANDIDATES: usize = 4;
+
+/// `a, b, c, d (+3 more)`: candidates are already repository-relative and sorted.
+fn list_candidates(candidates: &[std::path::PathBuf]) -> String {
+    let shown: Vec<String> = candidates
+        .iter()
+        .take(MAX_LISTED_CANDIDATES)
+        .map(|c| c.display().to_string())
+        .collect();
+    let more = candidates.len().saturating_sub(MAX_LISTED_CANDIDATES);
+    if more == 0 {
+        shown.join(", ")
+    } else {
+        format!("{} (+{} more)", shown.join(", "), more)
+    }
 }
 
 /// Claim verification analyzer
@@ -304,25 +322,51 @@ impl ClaimsAnalyzer {
         for pattern in &file_ref_patterns {
             for caps in pattern.captures_iter(content) {
                 let file_ref = &caps[1];
-                if resolve_local_reference(
+                // Exhaustive on purpose: every outcome is reported as what it
+                // is. Ambiguity is not absence, and an identifier is not a file.
+                match resolve_reference(
                     repo_root,
                     doc_path,
                     file_ref,
                     line_of(content, caps.get(0).map_or(0, |m| m.start())),
-                )
-                .is_none()
-                {
-                    debug!(doc = %doc_path.display(), reference = file_ref, "Broken file reference");
-                    result.add(
-                        Finding::new(
-                            "CLM-006",
-                            "Broken File Reference",
-                            Severity::Warning,
-                            &format!("Documentation references non-existent file: {}", file_ref),
-                        )
-                        .with_file(doc_path.to_path_buf())
-                        .with_suggestion("Update reference or create the missing file"),
-                    );
+                ) {
+                    Resolution::Resolved(_) | Resolution::NotAFileReference => {}
+                    Resolution::Missing => {
+                        debug!(doc = %doc_path.display(), reference = file_ref, "Broken file reference");
+                        result.add(
+                            Finding::new(
+                                "CLM-006",
+                                "Broken File Reference",
+                                Severity::Warning,
+                                &format!(
+                                    "Documentation references non-existent file: {}",
+                                    file_ref
+                                ),
+                            )
+                            .with_file(doc_path.to_path_buf())
+                            .with_suggestion("Update reference or create the missing file"),
+                        );
+                    }
+                    Resolution::Ambiguous(candidates) => {
+                        debug!(doc = %doc_path.display(), reference = file_ref, matches = candidates.len(), "Ambiguous file reference");
+                        result.add(
+                            Finding::new(
+                                "CLM-011",
+                                "Ambiguous File Reference",
+                                Severity::Info,
+                                &format!(
+                                    "Documentation reference {} matches {} files and is not resolved by guessing: {}",
+                                    file_ref,
+                                    candidates.len(),
+                                    list_candidates(&candidates)
+                                ),
+                            )
+                            .with_file(doc_path.to_path_buf())
+                            .with_suggestion(
+                                "Qualify the reference with a repository-relative path",
+                            ),
+                        );
+                    }
                 }
             }
         }

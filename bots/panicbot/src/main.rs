@@ -143,22 +143,27 @@ fn cmd_scan(
             // that did not is an object naming its status and reason (the same
             // form ponsbot uses), never an array: the report-back driver turns
             // it into an `error` or `not_run` row, so nothing reads as clean.
+            // Findings carry panic-attack's own severity word, so the grid
+            // grades panicbot's row exactly as it grades panic-attack's
+            // (translator::report_severity).
+            let reported = translator::findings_for_report(&findings)
+                .context("Failed to serialize findings")?;
             let value = if let Some(summary) = &part_error {
                 serde_json::json!({
                     "status": "error",
                     "reason": summary,
-                    "findings": findings,
+                    "findings": reported,
                     "parts": run.parts,
                 })
             } else if !run.analysed() {
                 serde_json::json!({
                     "status": "not_run",
                     "reason": NOTHING_RAN,
-                    "findings": findings,
+                    "findings": reported,
                     "parts": run.parts,
                 })
             } else {
-                serde_json::to_value(&findings).context("Failed to serialize findings")?
+                reported
             };
             let json =
                 serde_json::to_string_pretty(&value).context("Failed to serialize findings")?;

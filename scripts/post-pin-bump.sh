@@ -4,12 +4,17 @@
 #
 # Post-pin-bump hook: the repo's half of the "single pin writer" contract.
 #
-# The Action pins applier (metadatastician/standards) moves third-party
-# `uses:` SHAs and actions.lock. It cannot write scripts/lib/*, and it skips
-# first-party owners, so a bump of a pinned reusable-workflow commit leaves the
-# source closure files (the manifest and the receipts) describing the old
-# commit and main goes red. This hook re-attests the PIN-ONLY case and refuses
-# everything else:
+# Two writers in metadatastician/standards move this repository's pins: the Action
+# pins applier (third-party `uses:` SHAs, actions.lock, and first-party reusable-
+# workflow pins such as hyperpolymath/hypatia, standards#1729) and
+# apply-workflow-pins (metadatastician/standards pins, standards#1732). Neither
+# may write scripts/lib/*, so a moved reusable-workflow pin would leave the
+# source closure files (the manifest and the receipts) describing the old commit
+# and main red. Both run this hook in a token-less job before they open their
+# PR. It re-attests the PIN-ONLY case and refuses everything else; on a refusal
+# the writer opens the move WITHOUT any file from this hook, labelled
+# needs-source-review, for a person to attest (3-practice/ACTION-PINS-APPLIER.adoc
+# in standards):
 #
 #   * a pin-only bump means the caller's reusable workflow now points at a new
 #     commit of the SAME repository and path, and the workflow file there is

@@ -89,19 +89,7 @@ fn cmd_analyze(file: &std::path::Path, format: OutputFormat) -> Result<()> {
     let content =
         std::fs::read_to_string(file).with_context(|| format!("Failed to read {}", file.display()))?;
 
-    let all_analyzers: Vec<Box<dyn analyzers::Analyzer>> = vec![
-        Box::new(analyzers::hashing::HashingAnalyzer),
-        Box::new(analyzers::symmetric::SymmetricAnalyzer),
-        Box::new(analyzers::key_exchange::KeyExchangeAnalyzer),
-        Box::new(analyzers::signatures::SignatureAnalyzer),
-        Box::new(analyzers::password::PasswordAnalyzer),
-        Box::new(analyzers::protocol::ProtocolAnalyzer),
-        Box::new(analyzers::rng::RngAnalyzer),
-        Box::new(analyzers::deps::DependencyAnalyzer),
-        Box::new(analyzers::config::ConfigAnalyzer),
-        Box::new(analyzers::dns::DnsAnalyzer),
-        Box::new(analyzers::infra::InfraAnalyzer),
-    ];
+    let all_analyzers = analyzers::analyzer_registry();
 
     let mut all_usages = Vec::new();
     for analyzer in &all_analyzers {

@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+= Ponsbot
+
+Ponsbot is a gitbot-fleet static-analysis verifier that adapts the external
+https://github.com/hyperpolymath/pons-asinorum[Pons Asinorum (`pons`)] analyzer.
+It runs the analyzer at the commit pinned in `canon/pin.toml`, translates its
+findings into fleet report-back JSON, and preserves each finding's analysis tier
+and evidence class.
+
+== Safety and execution
+
+* The adapter is deliberately thin; the analysis engine remains external.
+* Scans are read-only with respect to the repository being analyzed.
+* The pinned engine version makes runs reproducible.
+* A scan that cannot run or produces an unusable report is reported as an error
+  or `not_run`, never as a clean scan.
+* Ponsbot is a Tier 1 verifier and does not auto-fix findings.
+
+== Usage
+
+[source,shell]
+----
+ponsbot --format json scan /path/to/repository
+----
+
+Use `--timeout SECONDS` to set the execution limit. JSON output is the supported
+interface for fleet report-back; a successful scan produces a findings array.
+The exit status is `0` for a completed scan without blocking findings, `1` for a
+completed scan with blocking findings, `2` for an execution/report error, and
+`3` when Pons is not installed.
+
+The fleet report-back driver runs Ponsbot for repositories that enroll it in
+`.gitbot-fleet/enrolment.json`. Ponsbot is registered in shared-context's
+standard bot roster, but like Panicbot it uses the report-back scan path rather
+than an in-process `fleet` command.

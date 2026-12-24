@@ -1,39 +1,21 @@
 // SPDX-License-Identifier: CC-BY-SA-4.0
-// SPDX-FileCopyrightText: 2026 Jonathan D.A. Jewell <j.d.a.jewell@open.ac.uk>
-= sustainabot — reserved fleet slot (currently empty)
-:icons: font
+= Sustainabot (OikosBot)
 
-This directory is a *reserved* slot for **sustainabot**, the fleet's
-ecological/economic verifier bot. **It is intentionally empty** apart from this
-note: the bot has not yet been built as a fleet adapter.
+**Sustainabot** is the canonical name used for this bot inside the gitbot-fleet
+repository. **OikosBot** is its wider/public identity and the name of the
+standalone project at https://github.com/hyperpolymath/oikosbot. These names
+refer to the same ecological/economic analysis bot, not two different fleet
+members. The shared-context API accepts `oikosbot` as a compatibility alias;
+`Sustainabot` / `sustainabot` is canonical inside this repository.
 
-[IMPORTANT]
-====
-**`sustainabot` is NOT OikosBot.** They are separate projects.
+== Repository integration status
 
-A full, standalone copy of **OikosBot** (an eco/econ code-analysis App) was once
-misfiled here — an entire Rust workspace, Haskell analyzer, AffineScript bot,
-containers and policies, vendored inside this one bot slot. That was a mistake.
-It has been extracted into its own top-level repository:
+The former full copy of the standalone OikosBot project was extracted from this
+repository so the fleet does not vendor a second copy of its implementation.
+The `bots/sustainabot/` directory is currently this member's reserved adapter
+slot; an adapter that invokes or consumes the external OikosBot implementation
+has not yet been established here. As a result, fleet report-back currently
+marks Sustainabot as `not_run` rather than claiming a clean analysis.
 
-* **OikosBot** → https://github.com/hyperpolymath/oikosbot
-
-See that repo's `DISAMBIGUATION.adoc` for the full breakdown of
-**oikos** (a DSL) vs **OikosBot** (the App) vs **sustainabot** (this fleet slot).
-====
-
-== What still references sustainabot
-
-`sustainabot` remains a first-class fleet *member* in code — `BotId::Sustainabot`
-in `shared-context/`, the coordinator roster, and the safety-triangle routing are
-all intact. Only the *vendored implementation* was removed from this directory.
-
-== When this slot is built
-
-Follow the convention of the sibling bots (see `../README.adoc` and, e.g.,
-`../rhodibot/`): a bot directory is a **thin adapter** — a small Rust crate that
-adapts an analysis capability to the fleet's `shared-context` interface. It is
-**not** a home for an entire standalone product.
-
-If sustainabot should reuse OikosBot's analysis, depend on it as an external
-crate / service from `hyperpolymath/oikosbot`; do **not** re-vendor it here.
+When implementing the adapter, keep it thin and depend on or communicate with
+the external OikosBot project. Do not copy its full workspace into this slot.

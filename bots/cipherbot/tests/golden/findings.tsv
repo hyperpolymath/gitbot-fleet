@@ -1,0 +1,120 @@
+Hash Function Analyzer [src/sample.rs, Cargo.toml, package.json, dns/zone.db, deploy/main.tf, notes.md]
+  1	MD5	Reject	crypto/deprecated	MD5 is broken. Replace with SHAKE3-512 or BLAKE3.	-
+  1	SHA-1	Reject	crypto/deprecated	SHA-1 is broken (SHAttered collision). Replace with SHAKE3-512 or BLAKE3.	-
+  1	SHA-256	Warn	crypto/deprecated	SHA-256 is sound but not post-quantum preferred. Prefer SHAKE3-512.	-
+  1	SHA-512	Accept	crypto/deprecated	SHA-512 is acceptable. Consider SHAKE3-512 for post-quantum margin.	-
+  1	BLAKE3	Accept	crypto/deprecated	BLAKE3 is a strong, high-performance hash.	-
+  1	SHAKE3-512	Prefer	crypto/deprecated	SHAKE3-512 is the preferred post-quantum-ready hash (FIPS 202).	-
+  9	MD5	Reject	crypto/deprecated	MD5 is broken. Replace with SHAKE3-512 or BLAKE3.	-
+  42	MD5	Reject	crypto/deprecated	MD5 is broken. Replace with SHAKE3-512 or BLAKE3.	-
+Symmetric Encryption Analyzer [src/sample.rs, Cargo.toml, package.json, dns/zone.db, deploy/main.tf, notes.md]
+  2	DES/3DES	Reject	crypto/deprecated	DES/3DES is cryptographically broken — brute-force is trivial with modern hardware.	Replace with XChaCha20-Poly1305 (256-bit) or AES-256-GCM
+  2	RC4	Reject	crypto/deprecated	RC4 is cryptographically broken — biases in keystream are well-documented.	Replace with XChaCha20-Poly1305 (256-bit)
+  2	AES-ECB	Reject	crypto/deprecated	AES-ECB mode reveals patterns in ciphertext — the famous ECB penguin attack.	Replace with XChaCha20-Poly1305 or AES-GCM
+  2	AES-CBC	Warn	crypto/deprecated	AES-CBC does not provide authenticated encryption — vulnerable to padding oracle attacks.	Replace with XChaCha20-Poly1305 or AES-256-GCM (AEAD)
+  2	AES-GCM-128	Warn	crypto/deprecated	AES-GCM with 128-bit key — prefer 256-bit for post-quantum safety margin.	Upgrade to AES-256-GCM or XChaCha20-Poly1305
+  2	AES-GCM-256	Accept	crypto/deprecated	AES-256-GCM is acceptable — strong AEAD with 256-bit key.	Consider XChaCha20-Poly1305 for larger nonce space
+  2	XChaCha20-Poly1305	Prefer	crypto/deprecated	XChaCha20-Poly1305 — ideal AEAD cipher with 256-bit key and 192-bit nonce.	-
+  2	ChaCha20-Poly1305	Accept	crypto/deprecated	ChaCha20-Poly1305 is strong but has a smaller nonce space than XChaCha20.	Consider XChaCha20-Poly1305 for 192-bit nonce space
+  3	DES/3DES	Reject	crypto/deprecated	DES/3DES via Node.js crypto is broken.	Replace with XChaCha20-Poly1305 via @noble/ciphers
+  3	AES-ECB	Reject	crypto/deprecated	AES-ECB mode via Node.js is insecure.	Replace with AES-256-GCM or XChaCha20-Poly1305
+  19	RC4	Reject	crypto/deprecated	RC4 is cryptographically broken — biases in keystream are well-documented.	Replace with XChaCha20-Poly1305 (256-bit)
+Key Exchange Analyzer [src/sample.rs, Cargo.toml, package.json, dns/zone.db, deploy/main.tf, notes.md]
+  4	RSA-1024	Reject	crypto/pq-vulnerable	RSA-1024 is factorable with current hardware — completely insecure.	Migrate to Kyber-1024 + SHAKE256-KDF (ML-KEM-1024, FIPS 203)
+  4	DH-1024	Reject	crypto/pq-vulnerable	DH-1024 is vulnerable to the Logjam attack — insecure.	Migrate to Kyber-1024 + SHAKE256-KDF (ML-KEM-1024, FIPS 203)
+  4	RSA-2048	Warn	crypto/pq-vulnerable	RSA-2048 is not post-quantum safe — vulnerable to Shor's algorithm on quantum computers.	Migrate to Kyber-1024 + SHAKE256-KDF hybrid for PQ safety
+  4	RSA-classical-size	Warn	crypto/pq-vulnerable	RSA key exchange is not post-quantum safe regardless of classical key size.	Plan migration or an approved hybrid with standardized ML-KEM (FIPS 203)
+  4	RSA-unsized	Warn	crypto/pq-vulnerable	RSA key-exchange material detected, but the key size could not be established from this token.	Inspect the key size and plan migration to standardized ML-KEM (FIPS 203) where applicable
+  4	ECDH-P256	Warn	crypto/pq-vulnerable	ECDH with P-256 is not post-quantum safe — vulnerable to quantum attacks.	Migrate to Kyber-1024 + X448 hybrid for PQ safety
+  4	ECDH-named-curve	Warn	crypto/pq-vulnerable	Elliptic-curve key-exchange material detected; classical curves are not post-quantum safe.	Consider a hybrid deployment with standardized ML-KEM (FIPS 203)
+  4	X25519	Accept	crypto/pq-vulnerable	X25519 is strong for classical key exchange but not post-quantum safe.	Consider hybrid X25519 + Kyber-1024 for PQ readiness
+  4	X448	Accept	crypto/pq-vulnerable	X448 is strong for classical key exchange but not post-quantum safe.	Consider hybrid X448 + Kyber-1024 for PQ readiness
+  5	ML-KEM-512	Warn	crypto/pq-vulnerable	ML-KEM-512 is a standardized lattice-based KEM at security category 1; confirm it meets your threat model.	Consider ML-KEM-768 or ML-KEM-1024 where a higher security category is required
+  5	Kyber-1024	Prefer	crypto/pq-vulnerable	Kyber-1024 (ML-KEM-1024, FIPS 203) — ideal post-quantum key encapsulation.	-
+  5	Lattice-KEM-family	Prefer	crypto/pq-vulnerable	A lattice-based KEM family name was detected; verify the concrete scheme, parameter set, and implementation status.	Prefer a standardized NIST ML-KEM parameter set for new deployments
+  5	Kyber-768	Accept	crypto/pq-vulnerable	Kyber-768 (ML-KEM-768) provides PQ safety but Kyber-1024 is preferred.	Consider upgrading to Kyber-1024 (ML-KEM-1024) for maximum security
+  6	RSA-unsized	Warn	crypto/pq-vulnerable	RSA key-exchange material detected, but the key size could not be established from this token.	Inspect the key size and plan migration to standardized ML-KEM (FIPS 203) where applicable
+  42	RSA-2048	Warn	crypto/pq-vulnerable	RSA-2048 is not post-quantum safe — vulnerable to Shor's algorithm on quantum computers.	Migrate to Kyber-1024 + SHAKE256-KDF hybrid for PQ safety
+Signature Analyzer [src/sample.rs, Cargo.toml, package.json, dns/zone.db, deploy/main.tf, notes.md]
+  4	ECDSA-named-curve	Warn	crypto/pq-vulnerable	Elliptic-curve signature material detected; classical ECDSA curves are not post-quantum safe.	Plan migration to a standardized post-quantum signature or an approved hybrid
+  6	RSA-signature-unspecified	Warn	crypto/pq-vulnerable	RSA signature material detected without enough context to establish key size or padding safety.	Verify the key size and use a modern, explicitly configured signature scheme; plan post-quantum migration
+  7	RSA-SHA1	Reject	crypto/pq-vulnerable	RSA-SHA1 signatures use broken SHA-1 — completely insecure.	Migrate to Dilithium5 + Ed448 hybrid (ML-DSA-87, FIPS 204)
+  7	DSA	Reject	crypto/pq-vulnerable	DSA is deprecated (NIST SP 800-131A Rev.2) — do not use for new applications.	Migrate to Dilithium5 + Ed448 hybrid (ML-DSA-87, FIPS 204)
+  7	RSA-2048-sig	Warn	crypto/pq-vulnerable	RSA-2048 signatures are not post-quantum safe — vulnerable to Shor's algorithm.	Migrate to Dilithium5 + Ed448 hybrid for PQ readiness
+  7	RSA-signature-unspecified	Warn	crypto/pq-vulnerable	RSA signature material detected without enough context to establish key size or padding safety.	Verify the key size and use a modern, explicitly configured signature scheme; plan post-quantum migration
+  7	ECDSA-named-curve	Warn	crypto/pq-vulnerable	Elliptic-curve signature material detected; classical ECDSA curves are not post-quantum safe.	Plan migration to a standardized post-quantum signature or an approved hybrid
+  7	Ed25519	Warn	crypto/pq-vulnerable	Ed25519 is classical-only — not post-quantum safe. Prefer Ed448 for classical use.	Migrate to Ed448 + Dilithium5 hybrid for PQ readiness
+  7	Ed448	Accept	crypto/pq-vulnerable	Ed448 is strong for classical signatures — 224-bit security level.	Consider hybrid Ed448 + Dilithium5 for PQ readiness
+  8	Dilithium5	Prefer	crypto/pq-vulnerable	Dilithium5 (ML-DSA-87, FIPS 204) — ideal post-quantum signature algorithm.	-
+  8	ML-DSA-44/65	Prefer	crypto/pq-vulnerable	A standardized lattice-based ML-DSA signature parameter set was detected.	Confirm the parameter set matches your required NIST security category and use a vetted implementation
+  8	Falcon/FN-DSA	Warn	crypto/pq-vulnerable	Falcon/FN-DSA lattice-signature material detected; verify standardization and implementation approval for this deployment.	For a broadly standardized NIST choice, evaluate ML-DSA (FIPS 204)
+  8	SPHINCS+	Fallback	crypto/pq-vulnerable	SPHINCS+ (SLH-DSA) — conservative hash-based PQ backup signature scheme.	-
+Password Hashing Analyzer [src/sample.rs, Cargo.toml, package.json, dns/zone.db, deploy/main.tf, notes.md]
+  9	MD5-password	Reject	crypto/weak	MD5 for password hashing is catastrophic — no stretching, trivially reversible with rainbow tables.	Replace with Argon2id (512 MiB memory, 8 iterations, 4 lanes)
+  9	SHA-password	Reject	crypto/weak	SHA-1/SHA-256 for password hashing is insecure — no key stretching, vulnerable to rainbow tables.	Replace with Argon2id (512 MiB memory, 8 iterations, 4 lanes)
+  9	bcrypt	Warn	crypto/weak	bcrypt is limited to 72 bytes input — truncates longer passwords. GPU-crackable at 4GB scale.	Migrate to Argon2id (512 MiB memory, 8 iterations, 4 lanes)
+  9	scrypt	Warn	crypto/weak	scrypt is acceptable but Argon2id is preferred — better GPU/ASIC resistance with tunable parameters.	Migrate to Argon2id (512 MiB memory, 8 iterations, 4 lanes)
+  9	Argon2id	Accept	crypto/weak	Argon2id detected — verify parameters: 512 MiB memory, 8 iterations, 4 lanes for ideal security.	Verify: m=524288 (512 MiB), t=8, p=4 for maximum GPU/ASIC resistance
+  9	Argon2i	Accept	crypto/weak	Argon2i is data-independent — use Argon2id instead for combined side-channel and GPU resistance.	Switch to Argon2id for better combined protection
+  9	PBKDF2	Warn	crypto/weak	PBKDF2 is outdated for password hashing — GPU-parallelizable, no memory-hardness.	Migrate to Argon2id (512 MiB memory, 8 iterations, 4 lanes)
+TLS/Protocol Analyzer [src/sample.rs, Cargo.toml, package.json, dns/zone.db, deploy/main.tf, notes.md]
+  10	SSLv2/v3	Reject	crypto/protocol	SSL 2.0/3.0 is deprecated and insecure — POODLE, DROWN attacks.	Upgrade to TLS 1.3 minimum
+  10	TLS-1.0	Reject	crypto/protocol	TLS 1.0 is deprecated (RFC 8996) — BEAST, CRIME attacks.	Upgrade to TLS 1.3
+  10	TLS-1.1	Reject	crypto/protocol	TLS 1.1 is deprecated (RFC 8996).	Upgrade to TLS 1.3
+  10	TLS-1.2	Warn	crypto/protocol	TLS 1.2 is acceptable but TLS 1.3 provides better security and performance.	Upgrade to TLS 1.3 for improved security
+  10	TLS-1.3	Accept	crypto/protocol	TLS 1.3 — strong protocol with reduced handshake and forward secrecy.	-
+  10	TLS-verify-disabled	Reject	crypto/protocol	TLS certificate verification disabled — enables MITM attacks.	Enable TLS certificate verification
+  10	QUIC/HTTP3	Prefer	crypto/protocol	QUIC/HTTP3 — ideal protocol with built-in TLS 1.3 and multiplexing.	-
+  11	HTTP-plaintext	Reject	crypto/protocol	Plaintext HTTP is insecure — always use HTTPS.	Replace http:// with https://
+  35	HTTP-plaintext	Reject	crypto/protocol	Plaintext HTTP is insecure — always use HTTPS.	Replace http:// with https://
+RNG Analyzer [src/sample.rs, Cargo.toml, package.json, dns/zone.db, deploy/main.tf, notes.md]
+  15	Math.random	Reject	crypto/weak	Math.random() is not cryptographically secure — predictable output.	Use crypto.getRandomValues() or ChaCha20-DRBG
+  15	C-rand	Reject	crypto/weak	C rand() is not cryptographically secure — use a CSPRNG instead.	Use ChaCha20-DRBG with 512-bit seed (SP 800-90Ar1)
+  15	srand-time	Reject	crypto/weak	srand(time(NULL)) produces predictable seeds — trivially guessable.	Use getrandom() or /dev/urandom for seeding, then ChaCha20-DRBG
+  15	Python-random	Reject	crypto/weak	Python random module is not cryptographically secure — uses Mersenne Twister.	Use secrets module or ChaCha20-DRBG
+  15	OsRng	Warn	crypto/weak	OsRng is cryptographically secure but consider a DRBG for reproducibility in testing.	Consider ChaCha20-DRBG seeded from OsRng for deterministic testing
+  15	urandom	Accept	crypto/weak	/dev/urandom or getrandom() — acceptable for CSPRNG seeding.	-
+  15	ChaCha20-DRBG	Prefer	crypto/weak	ChaCha20-DRBG (SP 800-90Ar1) — ideal CSPRNG with deterministic output from seed.	-
+  15	ThreadRng	Accept	crypto/weak	thread_rng() uses ChaCha20 internally — acceptable for most uses.	-
+Dependency Crypto Audit [src/sample.rs, dns/zone.db, deploy/main.tf, notes.md]
+Dependency Crypto Audit [Cargo.toml]
+  16	rust-crypto	Reject	crypto/dependency	rust-crypto is unmaintained and has known vulnerabilities — do not use.	Replace with RustCrypto crates (sha2, aes, etc.) or ring
+  16	crypto-js	Warn	crypto/dependency	crypto-js has weak defaults and no constant-time guarantees.	Replace with @noble/ciphers and @noble/hashes (audited)
+  16	node-forge	Warn	crypto/dependency	node-forge has historical vulnerabilities — prefer audited alternatives.	Replace with @noble/ciphers, @noble/hashes, or @noble/curves
+  16	sjcl	Warn	crypto/dependency	sjcl (Stanford JS Crypto Library) is minimally maintained.	Replace with @noble/ciphers and @noble/hashes
+  16	bcryptjs	Warn	crypto/dependency	bcryptjs is JavaScript-only bcrypt — consider Argon2id for new projects.	Use argon2 package with Argon2id for new password hashing
+  17	openssl-dep	Warn	crypto/dependency	openssl crate links to C OpenSSL — prefer rustls for pure-Rust TLS.	Replace with rustls for TLS, or RustCrypto crates for primitives
+Dependency Crypto Audit [package.json]
+  16	rust-crypto	Reject	crypto/dependency	rust-crypto is unmaintained and has known vulnerabilities — do not use.	Replace with RustCrypto crates (sha2, aes, etc.) or ring
+  16	crypto-js	Warn	crypto/dependency	crypto-js has weak defaults and no constant-time guarantees.	Replace with @noble/ciphers and @noble/hashes (audited)
+  16	node-forge	Warn	crypto/dependency	node-forge has historical vulnerabilities — prefer audited alternatives.	Replace with @noble/ciphers, @noble/hashes, or @noble/curves
+  16	sjcl	Warn	crypto/dependency	sjcl (Stanford JS Crypto Library) is minimally maintained.	Replace with @noble/ciphers and @noble/hashes
+  16	bcryptjs	Warn	crypto/dependency	bcryptjs is JavaScript-only bcrypt — consider Argon2id for new projects.	Use argon2 package with Argon2id for new password hashing
+Configuration File Analyzer [src/sample.rs, dns/zone.db, deploy/main.tf, notes.md]
+Configuration File Analyzer [Cargo.toml, package.json]
+  10	encryption-disabled	Reject	crypto/config	Encryption explicitly disabled in configuration.	Enable encryption — use TLS 1.3 minimum
+  18	hardcoded-secret	Reject	crypto/config	Potential hardcoded secret detected — secrets should never be in configuration files.	Use environment variables or a secrets manager (Vault, sealed-secrets)
+  19	weak-config-cipher	Reject	crypto/config	Weak cipher specified in configuration — DES/3DES/RC4/Blowfish are broken.	Use xchacha20-poly1305 or aes-256-gcm
+  20	weak-config-hash	Reject	crypto/config	Weak hash algorithm specified in configuration — MD5/SHA-1 are broken.	Use shake3-512 or blake3
+  21	insecure-cert	Reject	crypto/config	Invalid certificate acceptance enabled — vulnerable to MITM attacks.	Use proper certificate validation with trusted CA certificates
+  22	low-keysize	Warn	crypto/config	Low key size configured — may be insecure for asymmetric operations.	Use at least 2048-bit RSA (prefer 4096) or switch to post-quantum algorithms
+  23	encryption-disabled	Reject	crypto/config	Encryption explicitly disabled in configuration.	Enable encryption — use TLS 1.3 minimum
+DNS Zone File Analyzer [src/sample.rs, deploy/main.tf, notes.md]
+DNS Zone File Analyzer [Cargo.toml, package.json, dns/zone.db]
+  24	SPF-permissive	Reject	crypto/protocol	SPF record uses +all — allows anyone to send email as this domain.	Change to -all (hard fail) or ~all (soft fail)
+  25	DMARC-none	Warn	crypto/protocol	DMARC policy is 'none' — provides monitoring only, no protection.	Set DMARC policy to p=reject for maximum protection
+  26	DMARC-quarantine	Warn	crypto/protocol	DMARC policy is 'quarantine' — prefer 'reject' for stronger protection.	Upgrade DMARC policy to p=reject
+  27	SSHFP-SHA1	Warn	crypto/protocol	SSHFP record uses SHA-1 hash type (type 1) — deprecated.	Use SHA-256 hash type (type 2) for SSHFP records
+  28	TLSA-SHA1	Warn	crypto/protocol	TLSA record uses SHA-1 matching type — deprecated.	Use SHA-256 (type 1) or full certificate (type 0) for TLSA
+  29	internal-ip-exposed	Reject	crypto/protocol	Internal/private IP address exposed in public DNS record.	Use Cloudflare Tunnel or similar zero-trust proxy instead of direct IPs
+  30	MTA-STS-testing	Warn	crypto/protocol	MTA-STS policy in testing mode — does not enforce TLS for email.	Set MTA-STS mode to 'enforce' for production
+Infrastructure-as-Code Analyzer [src/sample.rs, Cargo.toml, package.json, dns/zone.db, notes.md]
+Infrastructure-as-Code Analyzer [deploy/main.tf]
+  18	iac-hardcoded-cred	Reject	crypto/config	Hardcoded credentials in infrastructure code — severe security risk.	Use Vault, sealed-secrets, or SOPS for secrets management
+  31	container-latest	Warn	crypto/config	Container image uses :latest tag — not reproducible, potential supply-chain risk.	Pin to specific SHA256 digest: image@sha256:abcdef...
+  32	iac-hardcoded-cred	Reject	crypto/config	Hardcoded credentials in infrastructure code — severe security risk.	Use Vault, sealed-secrets, or SOPS for secrets management
+  33	env-var-secret	Warn	crypto/config	Secrets passed via environment variables — visible in process listings.	Mount secrets from Vault or sealed-secrets instead of env vars
+  34	privileged-container	Warn	crypto/config	Privileged container detected — breaks container isolation.	Drop all capabilities and add only required ones
+  35	iac-http-endpoint	Reject	crypto/config	Plaintext HTTP endpoint in infrastructure configuration.	Use https:// for all endpoints
+  37	iac-http-endpoint	Reject	crypto/config	Plaintext HTTP endpoint in infrastructure configuration.	Use https:// for all endpoints
+  38	iac-tls-skip	Warn	crypto/config	TLS verification settings modified in infrastructure code — verify intent.	Use proper CA certificates instead of skipping verification

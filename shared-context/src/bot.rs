@@ -30,18 +30,10 @@ pub enum BotId {
     Cipherbot,
     /// Targeted audit bot wrapping panic-attack static analysis
     Panicbot,
-    /// Thin adapter running pons asinorum at a pinned commit (`bots/ponsbot`).
-    /// Deliberately NOT in `all()` yet: it has the report-back `scan` mode only
-    /// (no `fleet` dispatch), so registering it would make the coordinator wait
-    /// on a verifier it cannot run (cutover design phase 4). Like `Oikosbot`,
-    /// it is excluded from `all()` on purpose.
+    /// Targeted static analysis via the pons asinorum adapter at a pinned commit.
+    /// Like Panicbot, it runs through the report-back scan path rather than the
+    /// in-process fleet dispatcher.
     Ponsbot,
-    /// External ecological/economic code-analysis App (OikosBot,
-    /// `hyperpolymath/oikosbot`) that publishes findings via the optional
-    /// `oikosbot-fleet` bridge. NOT the reserved `Sustainabot` fleet slot and
-    /// NOT a fleet-managed roster bot — like `Custom`, it is deliberately
-    /// excluded from `all()` so the coordinator never dispatches it.
-    Oikosbot,
     /// Custom/external bot
     Custom(u32),
 }
@@ -61,7 +53,6 @@ impl fmt::Display for BotId {
             BotId::Cipherbot => write!(f, "cipherbot"),
             BotId::Panicbot => write!(f, "panicbot"),
             BotId::Ponsbot => write!(f, "ponsbot"),
-            BotId::Oikosbot => write!(f, "oikosbot"),
             BotId::Custom(id) => write!(f, "custom-{}", id),
         }
     }
@@ -74,7 +65,6 @@ impl BotId {
             BotId::Rhodibot
             | BotId::Echidnabot
             | BotId::Sustainabot
-            | BotId::Oikosbot
             | BotId::Panicbot
             | BotId::Ponsbot => Tier::Verifier,
             BotId::Glambot | BotId::Seambot | BotId::Finishbot | BotId::Accessibilitybot => {
@@ -101,6 +91,7 @@ impl BotId {
             BotId::Accessibilitybot,
             BotId::Cipherbot,
             BotId::Panicbot,
+            BotId::Ponsbot,
         ]
     }
 
@@ -111,7 +102,9 @@ impl BotId {
         match s.to_lowercase().as_str() {
             "rhodibot" => Some(BotId::Rhodibot),
             "echidnabot" => Some(BotId::Echidnabot),
-            "sustainabot" => Some(BotId::Sustainabot),
+            // OikosBot is the wider/public identity for this same member;
+            // inside this repository the canonical fleet ID is Sustainabot.
+            "sustainabot" | "oikosbot" | "oikos-bot" => Some(BotId::Sustainabot),
             "glambot" => Some(BotId::Glambot),
             "seambot" => Some(BotId::Seambot),
             "finishbot" | "finishingbot" | "finishing-bot" => Some(BotId::Finishbot),
@@ -121,7 +114,6 @@ impl BotId {
             "cipherbot" | "cipher-bot" => Some(BotId::Cipherbot),
             "panicbot" | "panic-bot" => Some(BotId::Panicbot),
             "ponsbot" | "pons-bot" => Some(BotId::Ponsbot),
-            "oikosbot" | "oikos-bot" => Some(BotId::Oikosbot),
             _ => None,
         }
     }
@@ -229,7 +221,7 @@ impl BotInfo {
             BotId::Sustainabot => Self {
                 id,
                 name: "Sustainabot".to_string(),
-                description: "Ecological and economic code standards".to_string(),
+                description: "Ecological and economic analysis (public/wider identity: OikosBot)".to_string(),
                 version: "0.1.0".to_string(),
                 categories: vec![
                     "sustainability".to_string(),
@@ -385,19 +377,6 @@ impl BotInfo {
                 categories: vec!["static-analysis/pons".to_string()],
                 can_fix: false,
                 depends_on: vec![BotId::Rhodibot],
-            },
-            BotId::Oikosbot => Self {
-                id,
-                name: "OikosBot".to_string(),
-                description: "External ecological/economic code-analysis App (hyperpolymath/oikosbot) that publishes via the optional oikosbot-fleet bridge — distinct from the reserved Sustainabot slot".to_string(),
-                version: "0.1.0".to_string(),
-                categories: vec![
-                    "sustainability".to_string(),
-                    "ecological".to_string(),
-                    "economic".to_string(),
-                ],
-                can_fix: false,
-                depends_on: vec![],
             },
             BotId::Custom(_) => Self {
                 id,

@@ -18,6 +18,7 @@ pub mod symmetric;
 
 use gitbot_shared_context::finding::{Finding, Severity};
 use gitbot_shared_context::bot::BotId;
+use regex::Regex;
 use std::path::{Path, PathBuf};
 
 /// The BotId used for all cipherbot findings.
@@ -95,6 +96,101 @@ impl CryptoUsage {
     }
 }
 
+/// Line prefixes that mark a whole line as a comment in source-like files.
+const CODE_COMMENTS: &[&str] = &["//", "#", "/*"];
+
+/// The parts of a detection rule that [`scan_lines`] needs.
+pub(crate) struct Rule<'a> {
+    regex: &'a Regex,
+    algorithm: &'static str,
+    status: CryptoStatus,
+    message: &'static str,
+    suggestion: Option<&'static str>,
+}
+
+/// Implemented by each analyser's rule-table entry type.
+pub(crate) trait LineRule {
+    fn rule(&self) -> Rule<'_>;
+}
+
+/// Implement [`LineRule`] for a rule struct with the standard field names.
+macro_rules! line_rule {
+    ($ty:ty) => {
+        line_rule!($ty, |p| p.suggestion);
+    };
+    ($ty:ty, |$p:ident| $suggestion:expr) => {
+        impl $crate::analyzers::LineRule for $ty {
+            fn rule(&self) -> $crate::analyzers::Rule<'_> {
+                let $p = self;
+                $crate::analyzers::Rule::new(
+                    &$p.regex,
+                    $p.algorithm,
+                    $p.status,
+                    $p.message,
+                    $suggestion,
+                )
+            }
+        }
+    };
+}
+pub(crate) use line_rule;
+
+impl<'a> Rule<'a> {
+    pub(crate) fn new(
+        regex: &'a Regex,
+        algorithm: &'static str,
+        status: CryptoStatus,
+        message: &'static str,
+        suggestion: Option<&'static str>,
+    ) -> Self {
+        Self {
+            regex,
+            algorithm,
+            status,
+            message,
+            suggestion,
+        }
+    }
+}
+
+/// Apply every rule to every non-comment line. Findings come out in line order,
+/// then rule-table order. `keep` can reject a regex match for a given line.
+// Always inlined: left out of line, `Regex::is_match` stops being inlined into
+// the loop, costing about 6% more instructions on `benches/scan.rs`.
+#[inline(always)]
+pub(crate) fn scan_lines<R: LineRule>(
+    path: &Path,
+    content: &str,
+    category: &str,
+    comments: &[&str],
+    rules: &[R],
+    keep: impl Fn(&R, &str) -> bool,
+) -> Vec<CryptoUsage> {
+    let mut usages = Vec::new();
+    for (line_num, line) in content.lines().enumerate() {
+        let trimmed = line.trim();
+        if comments.iter().any(|prefix| trimmed.starts_with(prefix)) {
+            continue;
+        }
+        for entry in rules {
+            let rule = entry.rule();
+            if rule.regex.is_match(line) && keep(entry, line) {
+                usages.push(CryptoUsage {
+                    algorithm: rule.algorithm.to_string(),
+                    status: rule.status,
+                    file: path.to_path_buf(),
+                    line: line_num + 1,
+                    matched_text: trimmed.to_string(),
+                    category: category.to_string(),
+                    message: rule.message.to_string(),
+                    suggestion: rule.suggestion.map(String::from),
+                });
+            }
+        }
+    }
+    usages
+}
+
 /// Trait for all cryptographic analyzers.
 ///
 /// Each analyzer scans files for specific categories of cryptographic usage
@@ -168,9 +264,11 @@ fn should_skip_path(path: &Path) -> bool {
     false
 }
 
-/// Run all analyzers against a directory and collect findings.
-pub fn run_all_analyzers(dir: &Path) -> Vec<Finding> {
-    let analyzers: Vec<Box<dyn Analyzer>> = vec![
+/// Return the complete analyzer registry used by full scans and single-file analysis.
+/// Keep this list as the single source of truth so adding an analyzer cannot
+/// silently leave one of the CLI scan paths behind.
+pub fn analyzer_registry() -> Vec<Box<dyn Analyzer>> {
+    vec![
         Box::new(hashing::HashingAnalyzer),
         Box::new(symmetric::SymmetricAnalyzer),
         Box::new(key_exchange::KeyExchangeAnalyzer),
@@ -182,12 +280,15 @@ pub fn run_all_analyzers(dir: &Path) -> Vec<Finding> {
         Box::new(config::ConfigAnalyzer),
         Box::new(dns::DnsAnalyzer),
         Box::new(infra::InfraAnalyzer),
-    ];
+    ]
+}
 
+/// Run every registered analyzer against a directory and collect findings.
+pub fn run_all_analyzers(dir: &Path) -> Vec<Finding> {
     let mut findings = Vec::new();
-    for analyzer in &analyzers {
+    for analyzer in analyzer_registry() {
         let usages = analyzer.analyze_directory(dir);
-        findings.extend(usages.iter().map(|u| u.to_finding()));
+        findings.extend(usages.iter().map(|usage| usage.to_finding()));
     }
     findings
 }
@@ -232,5 +333,23 @@ mod tests {
         assert_eq!(finding.category, "crypto/deprecated");
         assert_eq!(finding.line, Some(42));
         assert!(finding.suggestion.is_some());
+    }
+}
+
+#[cfg(test)]
+mod pem_header_tests {
+    use super::key_exchange::KeyExchangeAnalyzer;
+    use super::signatures::SignatureAnalyzer;
+    use super::*;
+
+    #[test]
+    fn test_detect_rsa_pem_header() {
+        // Split so that secret scanners do not read this file as holding a key.
+        let content = concat!("-----BEGIN RSA PRIVATE", " KEY-----");
+        let analyzers: [&dyn Analyzer; 2] = [&KeyExchangeAnalyzer, &SignatureAnalyzer];
+        for analyzer in analyzers {
+            let usages = analyzer.analyze_content(Path::new("key.pem"), content);
+            assert!(!usages.is_empty(), "Should detect an RSA PEM header");
+        }
     }
 }

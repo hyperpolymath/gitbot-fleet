@@ -8,7 +8,7 @@
 //! - Insecure protocol settings
 //! - Self-signed certificate acceptance (`verify_ssl: false`)
 
-use crate::analyzers::{Analyzer, CryptoStatus, CryptoUsage};
+use crate::analyzers::{line_rule, scan_lines, Analyzer, CryptoStatus, CryptoUsage, CODE_COMMENTS};
 use regex::Regex;
 use std::path::Path;
 use std::sync::LazyLock;
@@ -20,6 +20,8 @@ struct ConfigPattern {
     message: &'static str,
     suggestion: Option<&'static str>,
 }
+
+line_rule!(ConfigPattern);
 
 static CONFIG_PATTERNS: LazyLock<Vec<ConfigPattern>> = LazyLock::new(|| {
     vec![
@@ -109,35 +111,19 @@ impl Analyzer for ConfigAnalyzer {
     }
 
     fn analyze_content(&self, path: &Path, content: &str) -> Vec<CryptoUsage> {
-        let mut usages = Vec::new();
-
         // Only scan configuration files
         if !is_config_file(path) {
-            return usages;
+            return Vec::new();
         }
 
-        for (line_num, line) in content.lines().enumerate() {
-            let trimmed = line.trim();
-            if trimmed.starts_with('#') || trimmed.starts_with("//") || trimmed.starts_with("/*") {
-                continue;
-            }
-
-            for pattern in CONFIG_PATTERNS.iter() {
-                if pattern.regex.is_match(line) {
-                    usages.push(CryptoUsage {
-                        algorithm: pattern.algorithm.to_string(),
-                        status: pattern.status,
-                        file: path.to_path_buf(),
-                        line: line_num + 1,
-                        matched_text: line.trim().to_string(),
-                        category: self.category().to_string(),
-                        message: pattern.message.to_string(),
-                        suggestion: pattern.suggestion.map(String::from),
-                    });
-                }
-            }
-        }
-        usages
+        scan_lines(
+            path,
+            content,
+            self.category(),
+            CODE_COMMENTS,
+            &CONFIG_PATTERNS,
+            |_, _| true,
+        )
     }
 }
 

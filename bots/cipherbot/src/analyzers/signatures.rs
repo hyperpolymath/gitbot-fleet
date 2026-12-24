@@ -11,7 +11,7 @@
 //! | PREFER   | Dilithium5-AES + Ed448 hybrid    | Ideal — ML-DSA-87, FIPS 204  |
 //! | FALLBACK | SPHINCS+                         | Conservative PQ backup       |
 
-use crate::analyzers::{Analyzer, CryptoStatus, CryptoUsage};
+use crate::analyzers::{line_rule, scan_lines, Analyzer, CryptoStatus, CryptoUsage, CODE_COMMENTS};
 use regex::Regex;
 use std::path::Path;
 use std::sync::LazyLock;
@@ -23,6 +23,8 @@ struct SignaturePattern {
     message: &'static str,
     suggestion: Option<&'static str>,
 }
+
+line_rule!(SignaturePattern);
 
 static SIG_PATTERNS: LazyLock<Vec<SignaturePattern>> = LazyLock::new(|| {
     vec![
@@ -50,6 +52,22 @@ static SIG_PATTERNS: LazyLock<Vec<SignaturePattern>> = LazyLock::new(|| {
             message: "RSA-2048 signatures are not post-quantum safe — vulnerable to Shor's algorithm.",
             suggestion: Some("Migrate to Dilithium5 + Ed448 hybrid for PQ readiness"),
         },
+        // RSA signature APIs and key labels where the strength/hash is not explicit.
+        SignaturePattern {
+            regex: Regex::new(r#"(?i)(?:\b(?:rsa[_-]?(?:pss|pkcs1|sign|verify)|rsassa[_-]?(?:pss|pkcs1))|-----BEGIN RSA PRIVATE[ ]KEY-----)"#).expect("static regex is valid"),
+            algorithm: "RSA-signature-unspecified",
+            status: CryptoStatus::Warn,
+            message: "RSA signature material detected without enough context to establish key size or padding safety.",
+            suggestion: Some("Verify the key size and use a modern, explicitly configured signature scheme; plan post-quantum migration"),
+        },
+        // Elliptic-curve signature algorithms (including ECDSA named curves).
+        SignaturePattern {
+            regex: Regex::new(r#"(?i)\b(?:ecdsa|secp(?:192|224|256|384|521)r1|prime(?:192v1|256v1)|nistp(?:192|224|256|384|521)|p-?(?:256|384|521)|brainpoolp(?:256|384|512)r1)\b"#).expect("static regex is valid"),
+            algorithm: "ECDSA-named-curve",
+            status: CryptoStatus::Warn,
+            message: "Elliptic-curve signature material detected; classical ECDSA curves are not post-quantum safe.",
+            suggestion: Some("Plan migration to a standardized post-quantum signature or an approved hybrid"),
+        },
         // Ed25519 — WARN
         SignaturePattern {
             regex: Regex::new(r#"(?i)\b(?:ed25519|Ed25519)\b"#).expect("static regex is valid"),
@@ -73,6 +91,22 @@ static SIG_PATTERNS: LazyLock<Vec<SignaturePattern>> = LazyLock::new(|| {
             status: CryptoStatus::Prefer,
             message: "Dilithium5 (ML-DSA-87, FIPS 204) — ideal post-quantum signature algorithm.",
             suggestion: None,
+        },
+        // Other standardized lattice-based ML-DSA parameter sets.
+        SignaturePattern {
+            regex: Regex::new(r#"(?i)\b(?:dilithium[_-]?(?:2|3)|ml[_-]?dsa[_-]?(?:44|65))\b"#).expect("static regex is valid"),
+            algorithm: "ML-DSA-44/65",
+            status: CryptoStatus::Prefer,
+            message: "A standardized lattice-based ML-DSA signature parameter set was detected.",
+            suggestion: Some("Confirm the parameter set matches your required NIST security category and use a vetted implementation"),
+        },
+        // Falcon / FN-DSA lattice signatures; classify as needing explicit status review.
+        SignaturePattern {
+            regex: Regex::new(r#"(?i)\b(?:falcon[_-]?(?:512|1024)?|fn[_-]?dsa[_-]?(?:512|1024)?)\b"#).expect("static regex is valid"),
+            algorithm: "Falcon/FN-DSA",
+            status: CryptoStatus::Warn,
+            message: "Falcon/FN-DSA lattice-signature material detected; verify standardization and implementation approval for this deployment.",
+            suggestion: Some("For a broadly standardized NIST choice, evaluate ML-DSA (FIPS 204)"),
         },
         // SPHINCS+ — FALLBACK
         SignaturePattern {
@@ -98,30 +132,14 @@ impl Analyzer for SignatureAnalyzer {
     }
 
     fn analyze_content(&self, path: &Path, content: &str) -> Vec<CryptoUsage> {
-        let mut usages = Vec::new();
-
-        for (line_num, line) in content.lines().enumerate() {
-            let trimmed = line.trim();
-            if trimmed.starts_with("//") || trimmed.starts_with('#') || trimmed.starts_with("/*") {
-                continue;
-            }
-
-            for pattern in SIG_PATTERNS.iter() {
-                if pattern.regex.is_match(line) {
-                    usages.push(CryptoUsage {
-                        algorithm: pattern.algorithm.to_string(),
-                        status: pattern.status,
-                        file: path.to_path_buf(),
-                        line: line_num + 1,
-                        matched_text: line.trim().to_string(),
-                        category: self.category().to_string(),
-                        message: pattern.message.to_string(),
-                        suggestion: pattern.suggestion.map(String::from),
-                    });
-                }
-            }
-        }
-        usages
+        scan_lines(
+            path,
+            content,
+            self.category(),
+            CODE_COMMENTS,
+            &SIG_PATTERNS,
+            |_, _| true,
+        )
     }
 }
 
