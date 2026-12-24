@@ -162,15 +162,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_detect_rsa_pem_header() {
-        let analyzer = SignatureAnalyzer;
-        // Split so that secret scanners do not read this file as holding a key.
-        let content = concat!("-----BEGIN RSA PRIVATE", " KEY-----");
-        let usages = analyzer.analyze_content(Path::new("key.pem"), content);
-        assert!(!usages.is_empty(), "Should detect an RSA PEM header");
-    }
-
-    #[test]
     fn test_detect_rsa_sha1() {
         let analyzer = SignatureAnalyzer;
         let content = "algorithm: sha1WithRSA";

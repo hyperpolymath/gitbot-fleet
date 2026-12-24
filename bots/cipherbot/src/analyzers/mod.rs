@@ -239,3 +239,21 @@ mod tests {
         assert!(finding.suggestion.is_some());
     }
 }
+
+#[cfg(test)]
+mod pem_header_tests {
+    use super::key_exchange::KeyExchangeAnalyzer;
+    use super::signatures::SignatureAnalyzer;
+    use super::*;
+
+    #[test]
+    fn test_detect_rsa_pem_header() {
+        // Split so that secret scanners do not read this file as holding a key.
+        let content = concat!("-----BEGIN RSA PRIVATE", " KEY-----");
+        let analyzers: [&dyn Analyzer; 2] = [&KeyExchangeAnalyzer, &SignatureAnalyzer];
+        for analyzer in analyzers {
+            let usages = analyzer.analyze_content(Path::new("key.pem"), content);
+            assert!(!usages.is_empty(), "Should detect an RSA PEM header");
+        }
+    }
+}
