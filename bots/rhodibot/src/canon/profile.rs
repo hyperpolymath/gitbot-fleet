@@ -519,10 +519,10 @@ version = \"2.0.4\"
     #[test]
     fn the_vendored_gate_table_has_the_expected_shape() {
         let table = gates();
-        assert_eq!(table.version(), "0.3.1");
+        assert_eq!(table.version(), "0.4.0");
         assert_eq!(
             table.known_count(),
-            28,
+            29,
             "the capability vocabulary changed; profiles declaring the new words would be \
              refused, and criteria gated on them could never apply"
         );
