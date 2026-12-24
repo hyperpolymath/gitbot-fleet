@@ -19,5 +19,8 @@ fn ponsbot_is_in_the_standard_verifier_roster() {
     let info = gitbot_shared_context::BotInfo::standard(BotId::Ponsbot);
     assert_eq!(info.name, "Ponsbot");
     assert!(!info.can_fix);
-    assert!(info.categories.contains(&"static-analysis/pons".to_string()));
+    assert!(
+        info.categories
+            .contains(&"static-analysis/pons".to_string())
+    );
 }
