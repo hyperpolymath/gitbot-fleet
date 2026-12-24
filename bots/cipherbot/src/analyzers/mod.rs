@@ -155,6 +155,9 @@ impl<'a> Rule<'a> {
 
 /// Apply every rule to every non-comment line. Findings come out in line order,
 /// then rule-table order. `keep` can reject a regex match for a given line.
+// Always inlined: left out of line, `Regex::is_match` stops being inlined into
+// the loop, costing about 6% more instructions on `benches/scan.rs`.
+#[inline(always)]
 pub(crate) fn scan_lines<R: LineRule>(
     path: &Path,
     content: &str,
