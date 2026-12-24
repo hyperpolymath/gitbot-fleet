@@ -13,7 +13,7 @@
 //! - **ACCEPT**: BLAKE3 (High performance), SHA-512.
 //! - **PREFER**: SHAKE3-512 (FIPS 202, Post-Quantum ready).
 
-use crate::analyzers::{Analyzer, CryptoStatus, CryptoUsage};
+use crate::analyzers::{line_rule, scan_lines, Analyzer, CryptoStatus, CryptoUsage, CODE_COMMENTS};
 use regex::Regex;
 use std::path::Path;
 use std::sync::LazyLock;
@@ -24,6 +24,8 @@ struct HashPattern {
     status: CryptoStatus,
     message: &'static str,
 }
+
+line_rule!(HashPattern, |_p| None);
 
 /// PATTERN REGISTRY: A collection of regex-based detectors for various
 /// language-specific crypto APIs (Node.js crypto, OpenSSL, etc.).
@@ -89,30 +91,14 @@ impl Analyzer for HashingAnalyzer {
     /// AUDIT: Scans the content of a file line-by-line, skipping
     /// comments to minimize false positives.
     fn analyze_content(&self, path: &Path, content: &str) -> Vec<CryptoUsage> {
-        let mut usages = Vec::new();
-
-        for (line_num, line) in content.lines().enumerate() {
-            let trimmed = line.trim();
-            if trimmed.starts_with("//") || trimmed.starts_with('#') || trimmed.starts_with("/*") {
-                continue;
-            }
-
-            for pattern in HASH_PATTERNS.iter() {
-                if pattern.regex.is_match(line) {
-                    usages.push(CryptoUsage {
-                        algorithm: pattern.algorithm.to_string(),
-                        status: pattern.status,
-                        file: path.to_path_buf(),
-                        line: line_num + 1,
-                        matched_text: line.trim().to_string(),
-                        category: self.category().to_string(),
-                        message: pattern.message.to_string(),
-                        suggestion: None,
-                    });
-                }
-            }
-        }
-        usages
+        scan_lines(
+            path,
+            content,
+            self.category(),
+            CODE_COMMENTS,
+            &HASH_PATTERNS,
+            |_, _| true,
+        )
     }
 }
 

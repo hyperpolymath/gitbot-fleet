@@ -10,7 +10,7 @@
 //! - Network policies restrict egress
 //! - Secrets managed via vault/sealed-secrets
 
-use crate::analyzers::{Analyzer, CryptoStatus, CryptoUsage};
+use crate::analyzers::{line_rule, scan_lines, Analyzer, CryptoStatus, CryptoUsage, CODE_COMMENTS};
 use regex::Regex;
 use std::path::Path;
 use std::sync::LazyLock;
@@ -22,6 +22,8 @@ struct InfraPattern {
     message: &'static str,
     suggestion: Option<&'static str>,
 }
+
+line_rule!(InfraPattern);
 
 static INFRA_PATTERNS: LazyLock<Vec<InfraPattern>> = LazyLock::new(|| {
     vec![
@@ -119,6 +121,15 @@ fn is_likely_k8s_or_iac(path: &Path) -> bool {
         || path_str.contains("compose")
 }
 
+/// Loopback HTTP endpoints are acceptable in infrastructure files.
+fn is_reportable(pattern: &InfraPattern, line: &str) -> bool {
+    if pattern.algorithm != "iac-http-endpoint" {
+        return true;
+    }
+    let lower = line.to_lowercase();
+    !lower.contains("http://localhost") && !lower.contains("http://127.0.0.1")
+}
+
 /// Analyzer for infrastructure-as-code security.
 pub struct InfraAnalyzer;
 
@@ -132,41 +143,18 @@ impl Analyzer for InfraAnalyzer {
     }
 
     fn analyze_content(&self, path: &Path, content: &str) -> Vec<CryptoUsage> {
-        let mut usages = Vec::new();
-
         if !is_infra_file(path) {
-            return usages;
+            return Vec::new();
         }
 
-        for (line_num, line) in content.lines().enumerate() {
-            let trimmed = line.trim();
-            if trimmed.starts_with('#') || trimmed.starts_with("//") || trimmed.starts_with("/*") {
-                continue;
-            }
-
-            for pattern in INFRA_PATTERNS.iter() {
-                if pattern.regex.is_match(line) {
-                    // Filter localhost for HTTP endpoint detection
-                    if pattern.algorithm == "iac-http-endpoint" {
-                        let lower = line.to_lowercase();
-                        if lower.contains("http://localhost") || lower.contains("http://127.0.0.1") {
-                            continue;
-                        }
-                    }
-                    usages.push(CryptoUsage {
-                        algorithm: pattern.algorithm.to_string(),
-                        status: pattern.status,
-                        file: path.to_path_buf(),
-                        line: line_num + 1,
-                        matched_text: line.trim().to_string(),
-                        category: self.category().to_string(),
-                        message: pattern.message.to_string(),
-                        suggestion: pattern.suggestion.map(String::from),
-                    });
-                }
-            }
-        }
-        usages
+        scan_lines(
+            path,
+            content,
+            self.category(),
+            CODE_COMMENTS,
+            &INFRA_PATTERNS,
+            is_reportable,
+        )
     }
 }
 
