@@ -240,8 +240,18 @@ source_bytes() {
       finding SOURCE-ORIGIN "$repository@$commit" 'Cached commit exists but its raw content/type/hash is corrupt or mismatched'; return 1
     fi
     if [[ "$FETCH" -eq 1 ]]; then
-      if ! git_data fetch --quiet --no-tags --depth=1 --no-recurse-submodules "https://github.com/$repository.git" "$commit" > "$TMP/fetch.out" 2> "$TMP/fetch.err"; then
-        notrun SOURCE-MISSING "$repository@$commit" 'Exact public HTTPS source fetch failed'; return 1
+      # A fetch can fail transiently, so try three times and report git's own
+      # reason. Object hashes are verified below however many attempts it took.
+      local attempt fetched=0 reason=''
+      for attempt in 1 2 3; do
+        if git_data fetch --quiet --no-tags --depth=1 --no-recurse-submodules "https://github.com/$repository.git" "$commit" > "$TMP/fetch.out" 2> "$TMP/fetch.err"; then fetched=1; break; fi
+        # One printable line, so server text cannot start a CI workflow command.
+        reason="$(tr '\n\r\t' '   ' < "$TMP/fetch.err" | tr -cd '[:print:]')"; reason="${reason:0:300}"
+        printf 'Source fetch attempt %s/3 failed for %s@%s: %s\n' "$attempt" "$repository" "$commit" "$reason" >&2
+        if [[ "$attempt" -lt 3 ]]; then sleep "$((attempt * 2))"; fi
+      done
+      if [[ "$fetched" -ne 1 ]]; then
+        notrun SOURCE-MISSING "$repository@$commit" "Exact public HTTPS source fetch failed after 3 attempts: $reason"; return 1
       fi
     else notrun SOURCE-MISSING "$repository@$commit" 'Requested commit absent or corrupt in offline cache'; return 1; fi
   fi
