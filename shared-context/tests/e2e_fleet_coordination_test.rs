@@ -100,6 +100,7 @@ fn e2e_multi_bot_dispatch_all_results_aggregated() {
         BotId::Echidnabot,
         BotId::Sustainabot,
         BotId::Panicbot,
+        BotId::Ponsbot,
     ];
     let finishers = [BotId::Glambot, BotId::Seambot, BotId::Finishbot];
 
