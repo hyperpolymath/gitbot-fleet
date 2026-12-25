@@ -1,0 +1,6 @@
+;; SPDX-License-Identifier: MPL-2.0
+(repo-deed
+  :schema-version "1.0.0"
+  :canonical-name "demo"
+  :repo-uuid #uuid"00000000-0000-8000-8000-0000000000a1"
+  (identity :owner "hyperpolymath" :primary-forge github :prefixed-name "demo"))
