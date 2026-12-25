@@ -290,13 +290,15 @@ done
 FAKE="$WORK/fake-git"; mkdir "$FAKE"
 cat > "$FAKE/git" <<'SH'
 #!/usr/bin/env bash
-bare=""; fetch=0; prev=""
+bare=""; fetch=0; prev=""; quiet=0
 for arg in "$@"; do
   [[ "$prev" == --git-dir ]] && bare="$arg"
   [[ "$arg" == fetch ]] && fetch=1
+  [[ "$arg" == maintenance.auto=false ]] && quiet=1
   prev="$arg"
 done
 if [[ "$fetch" == 0 ]]; then exec "$REAL_GIT" "$@"; fi
+if [[ "$quiet" != 1 ]]; then echo "fatal: fetch may start background maintenance" >&2; exit 128; fi
 echo x >> "$FAKE_COUNT"
 if [[ "$(wc -l < "$FAKE_COUNT")" -le "$FAKE_FAILS" ]]; then
   printf 'fatal: simulated transport failure\n::error::not a workflow command\n' >&2; exit 128

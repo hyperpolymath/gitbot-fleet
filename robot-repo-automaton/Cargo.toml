@@ -47,7 +47,7 @@ toml = "1.1.2"
 
 # Git operations
 # Using vendored-openssl to avoid system OpenSSL dependency (libssl-dev)
-git2 = { version = "0.21.0", features = ["vendored-openssl"], default-features = false }
+git2 = { version = "0.22.0", features = ["https", "vendored-openssl"], default-features = false }
 gix = { version = "0.91.0", features = ["blocking-http-transport-reqwest-rust-tls"] }
 
 # S-expression parsing (for ERROR-CATALOG.scm)
