@@ -38,7 +38,7 @@ tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
 tracing-appender = "0.2.5"
 
 # Git operations
-git2 = "0.21.0"
+git2 = "0.22.0"
 
 # HTTP client (for license verification)
 reqwest = { version = "0.12.28", features = ["json", "rustls-tls"], default-features = false }
