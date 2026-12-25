@@ -398,3 +398,12 @@ impl GitHubClient {
         Ok(ref_info.object.sha)
     }
 }
+
+#[cfg(test)]
+mod transport_tests {
+    /// `clone_repo` fetches GitHub `clone_url`s, which are always `https://`.
+    #[test]
+    fn libgit2_is_built_with_https() {
+        assert!(git2::Version::get().https());
+    }
+}
