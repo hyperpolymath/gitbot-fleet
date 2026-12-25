@@ -628,6 +628,33 @@ async fn cmd_fix(
     Ok(())
 }
 
+/// A new temporary directory that only the current user can open.
+fn private_work_dir() -> std::io::Result<tempfile::TempDir> {
+    let mut builder = tempfile::Builder::new();
+    builder.prefix("robot-repo-automaton-");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        builder.permissions(std::fs::Permissions::from_mode(0o700));
+    }
+    builder.tempdir()
+}
+
+#[cfg(all(test, unix))]
+mod work_dir_tests {
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn work_dir_is_owner_only_and_removed() {
+        let dir = super::private_work_dir().unwrap();
+        let path = dir.path().to_path_buf();
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o700);
+        drop(dir);
+        assert!(!path.exists());
+    }
+}
+
 /// Scan all repositories in a GitHub organization.
 async fn cmd_scan_org(
     config: Option<&Config>,
@@ -662,9 +689,9 @@ async fn cmd_scan_org(
         concurrency
     );
 
-    // Clone and scan each repo
-    let work_dir = std::env::temp_dir().join("robot-repo-automaton");
-    std::fs::create_dir_all(&work_dir)?;
+    // Clone and scan each repo. Clones may hold private source, so they go in a
+    // fresh owner-only directory that is removed when the scan ends.
+    let work_dir = private_work_dir()?;
 
     let catalog_path = config
         .map(|c| c.catalog_path.clone())
@@ -673,7 +700,7 @@ async fn cmd_scan_org(
 
     let mut total_issues = 0;
     for repo in &active_repos {
-        let target = work_dir.join(&repo.name);
+        let target = work_dir.path().join(&repo.name);
         if let Err(e) = github.clone_repo(repo, &target).await {
             warn!("Failed to clone {}: {}", repo.name, e);
             continue;

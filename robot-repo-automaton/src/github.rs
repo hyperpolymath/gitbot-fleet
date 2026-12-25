@@ -8,11 +8,51 @@ use tracing::{debug, info};
 
 use crate::error::{Error, Result};
 
+/// The only origin the API token is ever sent to when cloning.
+const CLONE_ORIGIN: &str = "https://github.com/";
+
+/// Whether the token may be sent to `url`. `origin` ends in `/`, so a
+/// prefix match cannot be satisfied by a longer host name or another port.
+fn may_send_token(url: &str, origin: &str) -> bool {
+    url.starts_with(origin)
+}
+
+/// Clone `url`, answering an authentication challenge with `token` only when
+/// the URL is under `origin`. Redirects to another host are refused, so the
+/// token cannot be carried there. The token is not written to the clone's config.
+fn clone_with_token(
+    url: &str,
+    target: &std::path::Path,
+    token: &SecretString,
+    origin: &str,
+) -> Result<()> {
+    let mut offered = false;
+    let mut callbacks = git2::RemoteCallbacks::new();
+    callbacks.credentials(move |asked, _username, _allowed| {
+        // libgit2 asks again after a rejection; without the flag it loops.
+        if offered || !may_send_token(asked, origin) {
+            return Err(git2::Error::from_str("no credentials for this URL"));
+        }
+        offered = true;
+        git2::Cred::userpass_plaintext("x-access-token", token.expose_secret())
+    });
+
+    let mut fetch = git2::FetchOptions::new();
+    fetch
+        .remote_callbacks(callbacks)
+        .follow_redirects(git2::RemoteRedirect::None);
+    git2::build::RepoBuilder::new()
+        .fetch_options(fetch)
+        .clone(url, target)?;
+    Ok(())
+}
+
 /// GitHub API client
 pub struct GitHubClient {
     client: reqwest::Client,
     base_url: String,
     org: String,
+    token: SecretString,
 }
 
 /// Repository information from GitHub
@@ -106,6 +146,7 @@ impl GitHubClient {
             client,
             base_url: base_url.unwrap_or("https://api.github.com").to_string(),
             org: org.to_string(),
+            token: token.clone(),
         })
     }
 
@@ -315,8 +356,6 @@ impl GitHubClient {
 
     /// Clone a repository to a local path
     pub async fn clone_repo(&self, repo: &Repository, target: &std::path::Path) -> Result<()> {
-        use git2::Repository as GitRepo;
-
         if target.exists() {
             debug!("Repository already exists at {}", target.display());
             return Ok(());
@@ -324,8 +363,7 @@ impl GitHubClient {
 
         info!("Cloning {} to {}", repo.full_name, target.display());
 
-        // Use HTTPS clone URL
-        GitRepo::clone(&repo.clone_url, target)?;
+        clone_with_token(&repo.clone_url, target, &self.token, CLONE_ORIGIN)?;
 
         Ok(())
     }
@@ -405,5 +443,100 @@ mod transport_tests {
     #[test]
     fn libgit2_is_built_with_https() {
         assert!(git2::Version::get().https());
+    }
+}
+
+#[cfg(test)]
+mod clone_auth_tests {
+    use super::*;
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+    use std::sync::{Arc, Mutex};
+
+    /// A local HTTP server that answers every request with `status` and
+    /// records each request's `Authorization` header.
+    fn server(status: String) -> (String, Arc<Mutex<Vec<Option<String>>>>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let origin = format!(
+            "http://127.0.0.1:{}/",
+            listener.local_addr().unwrap().port()
+        );
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let log = Arc::clone(&seen);
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let mut auth = None;
+                for line in BufReader::new(&stream).lines() {
+                    let line = line.unwrap();
+                    if line.is_empty() {
+                        break;
+                    }
+                    if let Some((name, value)) = line.split_once(": ") {
+                        if name.eq_ignore_ascii_case("authorization") {
+                            auth = Some(value.to_string());
+                        }
+                    }
+                }
+                log.lock().unwrap().push(auth);
+                let reply =
+                    format!("HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                stream.write_all(reply.as_bytes()).unwrap();
+            }
+        });
+        (origin, seen)
+    }
+
+    const CHALLENGE: &str = "401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"t\"";
+
+    fn try_clone(url: &str, allowed_origin: &str) -> String {
+        let dir = tempfile::TempDir::new().unwrap();
+        let token = SecretString::from("s3cret".to_string());
+        clone_with_token(url, &dir.path().join("c"), &token, allowed_origin)
+            .unwrap_err()
+            .to_string()
+    }
+
+    #[test]
+    fn token_is_offered_once_to_the_allowed_origin() {
+        let (origin, seen) = server(CHALLENGE.to_string());
+        let error = try_clone(&format!("{origin}o/r.git"), &origin);
+        // base64("x-access-token:s3cret")
+        let basic = "Basic eC1hY2Nlc3MtdG9rZW46czNjcmV0".to_string();
+        assert_eq!(*seen.lock().unwrap(), vec![None, Some(basic)]);
+        assert!(!error.contains("s3cret"), "{error}");
+    }
+
+    #[test]
+    fn token_is_not_sent_to_another_origin() {
+        let (origin, seen) = server(CHALLENGE.to_string());
+        try_clone(&format!("{origin}o/r.git"), CLONE_ORIGIN);
+        assert_eq!(*seen.lock().unwrap(), vec![None]);
+    }
+
+    #[test]
+    fn redirects_are_not_followed() {
+        let (other, other_seen) = server(CHALLENGE.to_string());
+        // libgit2 compares host names, not ports, so use a different name.
+        let other = other.replace("127.0.0.1", "localhost");
+        let (origin, _) = server(format!(
+            "301 Moved Permanently\r\nLocation: {other}o/r.git/info/refs?service=git-upload-pack"
+        ));
+        try_clone(&format!("{origin}o/r.git"), &origin);
+        assert!(other_seen.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn only_the_github_https_origin_is_trusted() {
+        assert!(may_send_token("https://github.com/o/r.git", CLONE_ORIGIN));
+        for url in [
+            "http://github.com/o/r.git",
+            "https://github.com.example.invalid/o/r.git",
+            "https://github.com@example.invalid/o/r.git",
+            "https://github.com:8443/o/r.git",
+            "https://example.invalid/https://github.com/",
+        ] {
+            assert!(!may_send_token(url, CLONE_ORIGIN), "{url}");
+        }
     }
 }
