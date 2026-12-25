@@ -194,12 +194,15 @@ if ! cmp -s "$TMP/actual-roots.json" "$TMP/expected-roots.json"; then
   finding SOURCE-ACTIVE-MISSING "$MANIFEST" 'Active caller/job/path/commit bindings differ from the actual workflow roots (historical paths cannot satisfy active calls)'
 fi
 
+# Automatic maintenance is off: the one a fetch starts in the background can
+# repack and rewrite the shallow file while the next fetch is using it, which
+# fails with "shallow file has changed since we read it".
 # Isolate Git configuration and transports; raw object hashes are checked in
 # addition to tree membership. Replacement refs, grafts and symlinks fail shut.
 git_data() {
   env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_OBJECT_DIRECTORY -u GIT_ALTERNATE_OBJECT_DIRECTORIES \
     -u GIT_CONFIG -u GIT_CONFIG_PARAMETERS -u GIT_CONFIG_COUNT GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_NO_REPLACE_OBJECTS=1 GIT_NO_LAZY_FETCH=1 \
-    git --no-replace-objects -c core.hooksPath=/dev/null -c core.fsmonitor=false -c credential.helper= -c http.extraHeader= \
+    git --no-replace-objects -c core.hooksPath=/dev/null -c core.fsmonitor=false -c maintenance.auto=false -c gc.auto=0 -c credential.helper= -c http.extraHeader= \
     -c protocol.allow=never -c protocol.https.allow=always -c http.followRedirects=false -c fetch.fsckObjects=true \
     --git-dir "$BARE" "$@"
 }
