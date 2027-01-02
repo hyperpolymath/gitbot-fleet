@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+// SPDX-FileCopyrightText: 2026 Jonathan D.A. Jewell (hyperpolymath) <j.d.a.jewell@open.ac.uk>
+= Copilot duplicate-concern classes — what the fleet is taught
+:toc: left
+:toclevels: 2
+
+== Why this exists
+
+Copilot sessions kept raising the same concerns, and the same failures kept
+reopening review threads, because nothing recorded that a concern had already
+been tried, had blocked, or had been refused with a 403. A 403-and-forget
+attempt looks, next session, exactly like a concern nobody has touched. These
+six classes name that failure and its neighbours, give each one owning aspect
+bot (Hypatia is the engine above the fleet, not a member), and state the
+remedy that never weakens a gate.
+
+The machine-readable registry is
+link:../shared-context/concern-classes.json[`shared-context/concern-classes.json`];
+the checker is
+link:../scripts/check-copilot-concern-classes.sh[`scripts/check-copilot-concern-classes.sh`]
+(read-only, offline, three outcomes: 0 clean, 1 findings, 2 could not check —
+never a pass). Tests: `tests/copilot-concern-classes-test.sh`, with a silence
+fixture and one firing fixture per class.
+
+Outstanding, raised whenever bots or outstanding work come up: Elegant bot
+would be the twelfth fleet member and is not yet in the fleet, and the
+next-generation accessibility material is likewise still to land. Neither is
+assigned a class here; when Elegant bot moves in, its elegance definition
+moves with it.
+
+== The classes
+
+[cols="1,2,2,3",options="header"]
+|===
+| Rule | Class | Owner (triage) | Signal and remedy
+
+| FLEET-CC-01
+| idempotency ledger / dedup
+| finishingbot (sustainabot, seambot)
+| Same fingerprint retried, or a thread reopened, with no record it was
+  tried, blocked, or refused 403. Record every attempt in
+  `.gitbot-fleet/concern-ledger.jsonl` before acting; a tried, blocked, or
+  forbidden-403 fingerprint is not retried or reopened without new evidence
+  named in the ledger. Never resolve a thread on an unrecorded attempt.
+
+| FLEET-CC-02
+| actions.lock invalid pin
+| seambot (rhodibot)
+| A `uses:` reference is not a full 40-hex commit pin, or its pin is absent
+  from `.github/workflows/actions.lock`; lock and YAML disagree and GitHub
+  may refuse the run at startup with zero jobs. Pin by full SHA, regenerate
+  the lock with the estate repair order, verify agreement. Never weaken or
+  skip the lock gate to make an invalid pin pass.
+
+| FLEET-CC-03
+| `secrets: inherit`
+| cipherbot (seambot)
+| A caller forwards every repository and organisation secret to a reusable
+  workflow that needs at most a named few. Pass only named secrets the
+  callee declares, or none. Never inherit secrets to make a failing caller
+  start.
+
+| FLEET-CC-04
+| Proven missing-runner shell
+| echidnabot (panicbot, seambot)
+| A Proven gate whose steps only echo, `true`, or `exit 0`, or that is
+  `continue-on-error`, or whose runner is missing: green without a verdict.
+  A gate that could not run fails as `not_run` with its own class. Never
+  substitute a shell, a skip, or `continue-on-error` for a missing runner.
+
+| FLEET-CC-05
+| secret-scanner wrong org
+| cipherbot (sillybot)
+| The secret-scanner reusable workflow is called from an organisation other
+  than the expected one (`--org`, estate default `hyperpolymath`). Call the
+  pinned scanner from the expected organisation. A green scan from the wrong
+  org is not evidence this repository was scanned.
+
+| FLEET-CC-06
+| Hypatia segfault fallback
+| panicbot (finishingbot)
+| Hypatia crashes and a fallback (`continue-on-error`, `|| true`) turns no
+  verdict into a pass. A crashed engine is indeterminate, never green: the
+  row stays orange or red, the crash goes in the concern ledger, and
+  finishingbot must not call the change ready on a missing Hypatia verdict.
+|===
+
+== The concern ledger
+
+`.gitbot-fleet/concern-ledger.jsonl`, one JSON object per line:
+
+[source,json]
+----
+{"fingerprint":"<stable concern fingerprint>","class":"FLEET-CC-01","repository":"owner/repo","where":"<PR or thread>","status":"tried","attempts":1,"first_seen":"2027-01-02","last_seen":"2027-01-02","evidence":"<what was tried, or why it blocked>"}
+----
+
+`status` is one of `open`, `tried`, `blocked`, `forbidden-403`, `resolved`,
+`taught`. The fingerprint is stable across sessions for the same concern in
+the same place, so a later session can see the attempt instead of repeating
+it. `taught` rows seed this repository's ledger with the six classes
+themselves; they record teaching, not a Copilot session.
+
+== Limits, stated plainly
+
+The checker reads workflow YAML and the ledger as text. It does not call
+GitHub, does not resolve threads, does not regenerate `actions.lock`, and
+does not prove a scanner or a Proven gate actually ran: it catches the
+shapes above, and a clean run means those shapes are absent, nothing more.
+Bot adapters do not yet consume the registry in-process; that wiring, and
+Sillybot's absence from the `BotId` set in `shared-context/src/bot.rs`, are
+follow-ups, not silently assumed done.
