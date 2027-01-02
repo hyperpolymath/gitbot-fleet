@@ -1,0 +1,81 @@
+{
+    "classes": [
+        {
+            "class": "idempotency-ledger-dedup",
+            "never": "Never resolve a thread, or claim a concern handled, on the strength of an unrecorded attempt.",
+            "owner": "finishingbot",
+            "remedy": "Record every attempt in the concern ledger before acting: fingerprint, class, repository, pull request or thread, status (open, tried, blocked, forbidden-403, resolved, taught), attempts, first and last seen. A fingerprint already tried, blocked, or forbidden-403 is not retried or reopened without new evidence named in the ledger.",
+            "rule_id": "FLEET-CC-01",
+            "secondary": [
+                "sustainabot",
+                "seambot"
+            ],
+            "severity": "error",
+            "signal": "The same concern fingerprint is tried again, or a review thread reopens, with no ledger record that it was already tried, blocked, or refused with 403 (403-and-forget duplicate Copilot sessions)."
+        },
+        {
+            "class": "actions-lock-invalid-pin",
+            "never": "Never weaken, skip, or continue-on-error the lock gate to make an invalid pin pass.",
+            "owner": "seambot",
+            "remedy": "Pin every uses: reference by full commit SHA and regenerate actions.lock with the estate repair order, then verify lock and YAML agree. Report the drift; do not hand-edit the lock to match a bad pin.",
+            "rule_id": "FLEET-CC-02",
+            "secondary": [
+                "rhodibot"
+            ],
+            "severity": "error",
+            "signal": "A workflow uses: reference is not a full 40-hex commit pin, or its pinned commit does not appear in .github/workflows/actions.lock, so the lock and the YAML disagree and GitHub may refuse the run at startup with zero jobs."
+        },
+        {
+            "class": "secrets-inherit",
+            "never": "Never inherit secrets to make a failing caller start; a startup refusal is evidence, not an obstacle to bypass.",
+            "owner": "cipherbot",
+            "remedy": "Pass only the named secrets the callee declares, or none. Least privilege is the default; inheritance needs a written justification in the caller.",
+            "rule_id": "FLEET-CC-03",
+            "secondary": [
+                "seambot"
+            ],
+            "severity": "error",
+            "signal": "A workflow caller passes secrets: inherit, forwarding every repository and organisation secret to a reusable workflow that needs at most a named few."
+        },
+        {
+            "class": "proven-missing-runner-shell",
+            "never": "Never substitute a shell, a skip, or continue-on-error for a missing Proven runner.",
+            "owner": "echidnabot",
+            "remedy": "A gate that could not run fails as not_run with its own class, never as a pass. Restore the real runner and verdict, or keep the check red and say why.",
+            "rule_id": "FLEET-CC-04",
+            "secondary": [
+                "panicbot",
+                "seambot"
+            ],
+            "severity": "error",
+            "signal": "A Proven gate is a shell: its steps only echo, true, or exit 0, it is continue-on-error, or its runner is missing, so the gate reports green without a verdict."
+        },
+        {
+            "class": "secret-scanner-wrong-org",
+            "never": "Never treat a green scan from the wrong organisation as evidence this repository was scanned.",
+            "owner": "cipherbot",
+            "remedy": "Call the secret scanner from the expected organisation at a pinned commit, and check the caller, not just that a scan-shaped job ran.",
+            "rule_id": "FLEET-CC-05",
+            "secondary": [
+                "sillybot"
+            ],
+            "severity": "error",
+            "signal": "The secret-scanner reusable workflow is called from an organisation other than the expected one, so the scan runs someone else's scanner, or no scanner the estate pinned."
+        },
+        {
+            "class": "hypatia-segfault-fallback",
+            "never": "Never let a fallback convert a Hypatia crash into a pass, and never retry blindly without a ledger record.",
+            "owner": "panicbot",
+            "remedy": "A crashed engine is indeterminate, never green: the row stays orange or red with the crash recorded in the concern ledger, and finishingbot must not call the change ready on a missing Hypatia verdict.",
+            "rule_id": "FLEET-CC-06",
+            "secondary": [
+                "finishingbot"
+            ],
+            "severity": "error",
+            "signal": "Hypatia crashes (for example a segfault) and a fallback masks it: continue-on-error, or a shell fallback such as || true, turns no verdict into a pass."
+        }
+    ],
+    "ledger": ".gitbot-fleet/concern-ledger.jsonl",
+    "purpose": "Copilot duplicate-concern classes taught to the fleet: each class has one owning aspect bot, triage secondaries, a detection signal, and a remedy that never weakens a gate. Hypatia is the engine above the fleet, not a fleet member. Elegant bot would be the twelfth member and is not yet in the fleet; next-generation accessibility material is likewise outstanding.",
+    "schema": "gitbot-fleet/concern-classes/v1"
+}
